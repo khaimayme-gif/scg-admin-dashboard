@@ -112,12 +112,22 @@ export default function LoveNotes() {
         <section className="calc-panel dash-panel love-note-form">
           {LOVE_NOTE_TEMPLATES.length > 1 && (
             <div className="order-field">
-              <label>Template</label>
-              <select className="item-input" value={templateId} onChange={(e) => pickTemplate(e.target.value)}>
+              <label id="ln-template-label">Template</label>
+              <div className="love-note-picker" role="radiogroup" aria-labelledby="ln-template-label">
                 {LOVE_NOTE_TEMPLATES.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={t.id === templateId}
+                    className={`love-note-choice${t.id === templateId ? ' is-selected' : ''}`}
+                    onClick={() => pickTemplate(t.id)}
+                  >
+                    <img src={t.background} alt="" />
+                    <span>{t.name}</span>
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
           )}
 
