@@ -3,8 +3,14 @@ import '@fontsource/arsenal/700.css';
 import '@fontsource/noto-sans-myanmar/400.css';
 import '@fontsource/playpen-sans/400.css';
 import '@fontsource/playpen-sans/500.css';
+import '@fontsource/belleza/400.css';
 import birthdayBg from './assets/love-note-birthday.png';
 import letterBg from './assets/love-note-letter.png';
+import d3Bg from './assets/love-note-d3.png';
+import d4Bg from './assets/love-note-d4.png';
+import d5Bg from './assets/love-note-d5.png';
+import d6Bg from './assets/love-note-d6.png';
+import d7Bg from './assets/love-note-d7.png';
 
 // The printed love note that goes with every order. The artwork (bow, frame, hearts, the title, "With
 // love," and the closing line) is a fixed image; only the date, the greeting, the message and the
@@ -57,6 +63,72 @@ export const LOVE_NOTE_TEMPLATES: LoveNoteTemplate[] = [
     weight: 500,
     defaultGreeting: '',
     body: { x: 310, y: 192, maxWidth: 470, maxBottom: 655, size: 15.5, minSize: 9, pitch: 1.62, align: 'center' },
+  },
+  {
+    // Stamped "A Letter to My Love": the message on the plain paper, signed under "With all my love,".
+    id: 'design3',
+    name: 'Design 3',
+    background: d3Bg,
+    width: 620,
+    height: 877,
+    color: '#222222',
+    font: "'Playpen Sans', 'Noto Sans Myanmar', sans-serif",
+    weight: 500,
+    defaultGreeting: '',
+    body: { x: 100, y: 275, maxWidth: 420, maxBottom: 640, size: 15, minSize: 9, pitch: 1.62 },
+    from: { x: 498, y: 728, size: 20 },
+  },
+  {
+    // Doodle sun and hearts on a wavy white page.
+    id: 'design4',
+    name: 'Design 4',
+    background: d4Bg,
+    width: 620,
+    height: 877,
+    color: '#3b3b3b',
+    font: "'Playpen Sans', 'Noto Sans Myanmar', sans-serif",
+    weight: 500,
+    defaultGreeting: '',
+    body: { x: 313, y: 225, maxWidth: 300, maxBottom: 690, size: 15, minSize: 9, pitch: 1.62, align: 'center' },
+  },
+  {
+    // Lace frame with gold wax seals.
+    id: 'design5',
+    name: 'Design 5',
+    background: d5Bg,
+    width: 620,
+    height: 877,
+    color: '#5a2d36',
+    font: "'Belleza', 'Noto Sans Myanmar', sans-serif",
+    weight: 400,
+    defaultGreeting: '',
+    body: { x: 310, y: 185, maxWidth: 360, maxBottom: 665, size: 16, minSize: 9, pitch: 1.65, align: 'center' },
+  },
+  {
+    // Pink watercolour with bows and an envelope.
+    id: 'design6',
+    name: 'Design 6',
+    background: d6Bg,
+    width: 620,
+    height: 877,
+    color: '#8a2f55',
+    font: "'Belleza', 'Noto Sans Myanmar', sans-serif",
+    weight: 400,
+    defaultGreeting: '',
+    body: { x: 310, y: 150, maxWidth: 440, maxBottom: 595, size: 16, minSize: 9, pitch: 1.65, align: 'center' },
+  },
+  {
+    // Pink wavy page with hearts and butterflies.
+    id: 'design7',
+    name: 'Design 7',
+    background: d7Bg,
+    width: 620,
+    height: 877,
+    color: '#7a2f5a',
+    font: "'Belleza', 'Noto Sans Myanmar', sans-serif",
+    weight: 400,
+    defaultGreeting: '',
+    body: { x: 310, y: 160, maxWidth: 400, maxBottom: 700, size: 16, minSize: 9, pitch: 1.65, align: 'center' },
   },
 ];
 
