@@ -25,6 +25,7 @@ interface Module {
 const MODULES: Module[] = [
   { id: 'dashboard', label: 'Dashboard', ready: true },
   { id: 'board', label: 'So Chic Board', ready: true },
+  { id: 'calendar', label: 'Calendar', ready: true },
   { id: 'quotation', label: 'Quotation', ready: true },
   { id: 'orders', label: 'Orders', ready: true },
   { id: 'feedback', label: 'Customer Feedback', ready: true },
