@@ -59,7 +59,7 @@ const PAYMENT_LABELS: Record<string, string> = {
 const STAGE_LABELS: Record<string, string> = {
   todo: 'To do',
   in_progress: 'In progress',
-  done: 'Done',
+  done: 'Delivered',
   closed: 'Closed',
 };
 
