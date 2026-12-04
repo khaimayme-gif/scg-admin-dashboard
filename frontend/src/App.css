@@ -1436,3 +1436,5 @@ body {
   .cal-month .cal-plus { display: none; }
   .cal-month .cal-more { display: none; }
 }
+
+.orders-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }

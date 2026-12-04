@@ -2,6 +2,7 @@ import { useState, useEffect, Fragment } from 'react';
 import { apiFetch, jsonBody } from './api';
 import { renderOrderPng } from './orderImage';
 import { downloadBlob } from './quotationImage';
+import { renderUpcomingOrdersPdf } from './printList';
 import { useRole, lockedCountryOf } from './role';
 import { platformFeeJpy } from './platformFee';
 
@@ -35,6 +36,7 @@ interface Order {
   delivery_note: string | null;
   platform_fee_jpy: number | null; // Japan orders only
   amount_paid: number | null; // partially paid orders: how much has been paid so far
+  board_stage?: string; // todo / in_progress / done / closed on So Chic Board
 }
 
 // What the Quotation page hands over when the admin clicks "Make Order".
@@ -316,6 +318,7 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
   const [selectedMonth, setSelectedMonth] = useState(todayLocal().slice(0, 7));
   const [view, setView] = useState<'monthly' | 'all'>('monthly');
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [printing, setPrinting] = useState(false);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
   const toggleExpanded = (id: number) =>
@@ -326,6 +329,39 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
       return next;
     });
   const [pageError, setPageError] = useState('');
+
+  // The feltboard printout: orders from today on that are not delivered yet, soonest first.
+  const printUpcoming = async () => {
+    const today = todayLocal();
+    const upcoming = orders
+      .filter((o) => o.delivery_date && o.delivery_date >= today && o.status !== 'cancelled' && o.board_stage !== 'done' && o.board_stage !== 'closed')
+      .sort((a, b) => (a.delivery_date! < b.delivery_date! ? -1 : a.delivery_date! > b.delivery_date! ? 1 : a.id - b.id));
+    if (upcoming.length === 0) {
+      window.alert('There are no upcoming orders to print. Orders need a delivery date from today on and must not be done yet.');
+      return;
+    }
+    setPrinting(true);
+    try {
+      const blob = await renderUpcomingOrdersPdf(
+        upcoming.map((o) => ({
+          orderNo: o.order_no ?? `#${o.id}`,
+          deliveryDate: o.delivery_date!,
+          country: o.country,
+          customer: o.customer_name,
+          recipient: o.recipient ?? '',
+          phone: o.recipient_phone ?? '',
+          address: o.delivery_address ?? '',
+          note: o.delivery_note ?? '',
+          items: o.items.map((it) => ({ name: it.name, quantity: it.quantity, details: it.details ?? '' })),
+        }))
+      );
+      downloadBlob(blob, `SCG-Upcoming-Orders-${today}.pdf`);
+    } catch {
+      window.alert('Could not make the printout. Please try again.');
+    } finally {
+      setPrinting(false);
+    }
+  };
 
   const loadAll = () =>
     Promise.all([
@@ -583,7 +619,12 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
           <h1>Orders</h1>
           <p className="page-subtitle">Every order So Chic Gifts has done, with selling price, cost and revenue.</p>
         </div>
-        <button className="new-order-btn" onClick={openNew}>New Order</button>
+        <div className="orders-head-actions">
+          <button className="add-item-btn" onClick={printUpcoming} disabled={printing || loading}>
+            {printing ? 'Preparing…' : 'Print upcoming orders'}
+          </button>
+          <button className="new-order-btn" onClick={openNew}>New Order</button>
+        </div>
       </header>
 
       {loading ? (
