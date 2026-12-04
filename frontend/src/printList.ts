@@ -45,11 +45,12 @@ const parse = (s: string) => {
   return new Date(y, m - 1, d);
 };
 const prettyDate = (s: string) => {
+  if (!s) return 'No date';
   const d = parse(s);
   return `${DAY[d.getDay()]} ${d.getDate()} ${MONTH[d.getMonth()]}`;
 };
 const dayDiff = (s: string, today: Date) =>
-  Math.round((parse(s).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400000);
+  !s ? 99 : Math.round((parse(s).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400000);
 
 const countryTag = (c: string) => (c.toLowerCase().includes('jap') ? 'JP' : c.toLowerCase().includes('thai') ? 'TH' : c.slice(0, 2).toUpperCase());
 
@@ -185,7 +186,7 @@ function drawCard(ctx: CanvasRenderingContext2D, o: PrintOrder, x: number, y: nu
   }
 }
 
-function drawPage(orders: PrintOrder[], pageNo: number, pages: number, today: Date): HTMLCanvasElement {
+function drawPage(orders: PrintOrder[], pageNo: number, pages: number, today: Date, heading: string): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = PAGE_W;
   canvas.height = PAGE_H;
@@ -195,7 +196,7 @@ function drawPage(orders: PrintOrder[], pageNo: number, pages: number, today: Da
   ctx.textBaseline = 'top';
   ctx.fillStyle = INK;
   ctx.font = `700 30px ${FONT}`;
-  ctx.fillText('So Chic Gifts · Upcoming orders', MARGIN_SIDE, 5 * MM);
+  ctx.fillText(heading, MARGIN_SIDE, 5 * MM);
   ctx.font = `400 26px ${FONT}`;
   ctx.textAlign = 'right';
   ctx.fillText(`Printed ${prettyDate(`${today.getFullYear()}-${today.getMonth() + 1}-${today.getDate()}`)} ${today.getFullYear()}   ·   Page ${pageNo} / ${pages}`, PAGE_W - MARGIN_SIDE, 5 * MM + 3);
@@ -260,7 +261,7 @@ function pdfFromJpegs(pages: { data: Uint8Array; w: number; h: number }[]): Blob
 }
 
 // Builds the PDF for these orders (already filtered and sorted by the caller).
-export async function renderUpcomingOrdersPdf(orders: PrintOrder[]): Promise<Blob> {
+export async function renderUpcomingOrdersPdf(orders: PrintOrder[], heading = 'So Chic Gifts · Upcoming orders'): Promise<Blob> {
   await Promise.all([
     document.fonts.load(`700 64px ${FONT}`),
     document.fonts.load(`600 28px ${FONT}`),
@@ -270,7 +271,7 @@ export async function renderUpcomingOrdersPdf(orders: PrintOrder[]): Promise<Blo
   const pageCount = Math.ceil(orders.length / CARDS_PER_PAGE);
   const jpegs: { data: Uint8Array; w: number; h: number }[] = [];
   for (let p = 0; p < pageCount; p++) {
-    const canvas = drawPage(orders.slice(p * CARDS_PER_PAGE, (p + 1) * CARDS_PER_PAGE), p + 1, pageCount, today);
+    const canvas = drawPage(orders.slice(p * CARDS_PER_PAGE, (p + 1) * CARDS_PER_PAGE), p + 1, pageCount, today, heading);
     jpegs.push({ data: await toJpeg(canvas), w: PAGE_W, h: PAGE_H });
   }
   return pdfFromJpegs(jpegs);

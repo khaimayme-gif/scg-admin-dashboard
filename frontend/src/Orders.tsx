@@ -319,6 +319,7 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
   const [view, setView] = useState<'monthly' | 'all'>('monthly');
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [printingId, setPrintingId] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
   const toggleExpanded = (id: number) =>
@@ -329,6 +330,31 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
       return next;
     });
   const [pageError, setPageError] = useState('');
+
+  const toPrintOrder = (o: Order) => ({
+    orderNo: o.order_no ?? `#${o.id}`,
+    deliveryDate: o.delivery_date ?? '',
+    country: o.country,
+    customer: o.customer_name,
+    recipient: o.recipient ?? '',
+    phone: o.recipient_phone ?? '',
+    address: o.delivery_address ?? '',
+    note: o.delivery_note ?? '',
+    items: o.items.map((it) => ({ name: it.name, quantity: it.quantity, details: it.details ?? '' })),
+  });
+
+  // One order as a single card on an A4 page, for pinning it up on its own.
+  const printOne = async (o: Order) => {
+    setPrintingId(o.id);
+    try {
+      const blob = await renderUpcomingOrdersPdf([toPrintOrder(o)], 'So Chic Gifts · Order card');
+      downloadBlob(blob, `${o.order_no ?? `SCG-Order-${o.id}`}-Card.pdf`);
+    } catch {
+      window.alert('Could not make the printout. Please try again.');
+    } finally {
+      setPrintingId(null);
+    }
+  };
 
   // The feltboard printout: orders from today on that are not delivered yet, soonest first.
   const printUpcoming = async () => {
@@ -342,19 +368,7 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
     }
     setPrinting(true);
     try {
-      const blob = await renderUpcomingOrdersPdf(
-        upcoming.map((o) => ({
-          orderNo: o.order_no ?? `#${o.id}`,
-          deliveryDate: o.delivery_date!,
-          country: o.country,
-          customer: o.customer_name,
-          recipient: o.recipient ?? '',
-          phone: o.recipient_phone ?? '',
-          address: o.delivery_address ?? '',
-          note: o.delivery_note ?? '',
-          items: o.items.map((it) => ({ name: it.name, quantity: it.quantity, details: it.details ?? '' })),
-        }))
-      );
+      const blob = await renderUpcomingOrdersPdf(upcoming.map(toPrintOrder));
       downloadBlob(blob, `SCG-Upcoming-Orders-${today}.pdf`);
     } catch {
       window.alert('Could not make the printout. Please try again.');
@@ -1099,6 +1113,9 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
                                       disabled={downloadingId === o.id}
                                     >
                                       {downloadingId === o.id ? 'Preparing…' : 'Download'}
+                                    </button>
+                                    <button className="add-item-btn" onClick={() => printOne(o)} disabled={printingId === o.id}>
+                                      {printingId === o.id ? 'Preparing…' : 'Print card'}
                                     </button>
                                     <button className="order-edit-btn danger-link" onClick={() => handleDelete(o)}>Delete</button>
                                   </div>
