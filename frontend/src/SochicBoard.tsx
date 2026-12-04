@@ -38,7 +38,7 @@ interface Comment {
 const STAGES: { id: Stage; label: string; hint: string }[] = [
   { id: 'todo', label: 'To do', hint: 'Not started' },
   { id: 'in_progress', label: 'In progress', hint: 'Being prepared' },
-  { id: 'done', label: 'Done', hint: 'Delivered / finished' },
+  { id: 'done', label: 'Delivered', hint: 'Handed over to the customer' },
   { id: 'closed', label: 'Closed', hint: 'Archived' },
 ];
 
@@ -129,7 +129,7 @@ export default function SochicBoard({ onOpenOrder, onNewOrder }: BoardProps) {
     !query ||
     [t.order_no, t.customer_name, t.recipient, itemsSummary(t.items)].some((v) => (v ?? '').toLowerCase().includes(query));
 
-  // To do / In progress / Done keep the order you put them in; Closed lists the newest first.
+  // To do / In progress / Delivered keep the order you put them in; Closed lists the newest first.
   const columnTickets = (stage: Stage) => {
     const list = tickets.filter((t) => t.board_stage === stage);
     return stage === 'closed'
