@@ -32,7 +32,7 @@ export interface LoveNoteTemplate {
 export const LOVE_NOTE_TEMPLATES: LoveNoteTemplate[] = [
   {
     id: 'birthday',
-    name: 'Birthday',
+    name: 'Design 1',
     background: birthdayBg,
     width: 624,
     height: 892,
@@ -48,7 +48,7 @@ export const LOVE_NOTE_TEMPLATES: LoveNoteTemplate[] = [
   {
     // A4 letter: gift-box illustration on top, a centred handwritten message, heart hands below.
     id: 'letter',
-    name: 'Letter',
+    name: 'Design 2',
     background: letterBg,
     width: 620,
     height: 877,
