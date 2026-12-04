@@ -64,7 +64,7 @@ export default function LoveNotes() {
   };
 
   const fileName = () => {
-    const who = (from || 'card').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'card';
+    const who = (from || template.id).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'card';
     return `SCG-LoveNote-${who}-${date}.png`;
   };
 
@@ -88,6 +88,13 @@ export default function LoveNotes() {
     w.document.close();
   };
 
+  // Switching templates puts that template's own greeting in the box.
+  const pickTemplate = (id: string) => {
+    const next = LOVE_NOTE_TEMPLATES.find((t) => t.id === id);
+    setTemplateId(id);
+    if (next) setGreeting(next.defaultGreeting);
+  };
+
   const clear = () => {
     setGreeting(template.defaultGreeting);
     setBody('');
@@ -106,7 +113,7 @@ export default function LoveNotes() {
           {LOVE_NOTE_TEMPLATES.length > 1 && (
             <div className="order-field">
               <label>Template</label>
-              <select className="item-input" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+              <select className="item-input" value={templateId} onChange={(e) => pickTemplate(e.target.value)}>
                 {LOVE_NOTE_TEMPLATES.map((t) => (
                   <option key={t.id} value={t.id}>{t.name}</option>
                 ))}
@@ -114,10 +121,12 @@ export default function LoveNotes() {
             </div>
           )}
 
-          <div className="order-field">
-            <label>Greeting</label>
-            <input className="item-input" value={greeting} onChange={(e) => setGreeting(e.target.value)} placeholder={template.defaultGreeting} />
-          </div>
+          {template.greeting && (
+            <div className="order-field">
+              <label>Greeting</label>
+              <input className="item-input" value={greeting} onChange={(e) => setGreeting(e.target.value)} placeholder={template.defaultGreeting} />
+            </div>
+          )}
 
           <div className="order-field">
             <label>Message</label>
@@ -131,15 +140,19 @@ export default function LoveNotes() {
             {overflow && <p className="error-text">This message is too long for the card. Shorten it a little.</p>}
           </div>
 
-          <div className="order-field">
-            <label>From</label>
-            <input className="item-input" value={from} onChange={(e) => setFrom(e.target.value)} placeholder="e.g. Nathan" />
-          </div>
+          {template.from && (
+            <div className="order-field">
+              <label>From</label>
+              <input className="item-input" value={from} onChange={(e) => setFrom(e.target.value)} placeholder="e.g. Nathan" />
+            </div>
+          )}
 
-          <div className="order-field">
-            <label>Date on the card</label>
-            <input type="date" className="item-input" value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
+          {template.date && (
+            <div className="order-field">
+              <label>Date on the card</label>
+              <input type="date" className="item-input" value={date} onChange={(e) => setDate(e.target.value)} />
+            </div>
+          )}
 
           {error && <p className="error-text">{error}</p>}
 
