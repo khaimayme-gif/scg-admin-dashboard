@@ -1,7 +1,10 @@
 import '@fontsource/arsenal/400.css';
 import '@fontsource/arsenal/700.css';
 import '@fontsource/noto-sans-myanmar/400.css';
+import '@fontsource/playpen-sans/400.css';
+import '@fontsource/playpen-sans/500.css';
 import birthdayBg from './assets/love-note-birthday.png';
+import letterBg from './assets/love-note-letter.png';
 
 // The printed love note that goes with every order. The artwork (bow, frame, hearts, the title, "With
 // love," and the closing line) is a fixed image; only the date, the greeting, the message and the
@@ -15,11 +18,15 @@ export interface LoveNoteTemplate {
   width: number; // artwork size in px
   height: number;
   color: string;
+  font: string; // CSS font-family stack for everything drawn on this card
+  weight: number;
   defaultGreeting: string;
-  date: { x: number; y: number; size: number; spacing: number }; // centred
-  greeting: { x: number; y: number; size: number; maxWidth: number };
-  body: { x: number; y: number; maxWidth: number; maxBottom: number; size: number; minSize: number; pitch: number };
-  from: { x: number; y: number; size: number }; // right-aligned at x
+  // Date, greeting and "from" are optional: a card without them just leaves them out (and the form
+  // hides those boxes).
+  date?: { x: number; y: number; size: number; spacing: number }; // centred
+  greeting?: { x: number; y: number; size: number; maxWidth: number };
+  body: { x: number; y: number; maxWidth: number; maxBottom: number; size: number; minSize: number; pitch: number; align?: 'left' | 'center' }; // x is the centre when centred
+  from?: { x: number; y: number; size: number }; // right-aligned at x
 }
 
 export const LOVE_NOTE_TEMPLATES: LoveNoteTemplate[] = [
@@ -30,11 +37,26 @@ export const LOVE_NOTE_TEMPLATES: LoveNoteTemplate[] = [
     width: 624,
     height: 892,
     color: '#bb2e33',
+    font: "'Arsenal', 'Noto Sans Myanmar', sans-serif",
+    weight: 400,
     defaultGreeting: 'Happy Birthday, Baby!',
     date: { x: 316, y: 206.5, size: 21, spacing: 1 },
     greeting: { x: 161.5, y: 321.5, size: 19.5, maxWidth: 335 },
     body: { x: 161.5, y: 381.5, maxWidth: 335, maxBottom: 496, size: 19.5, minSize: 12, pitch: 1.55 },
     from: { x: 473, y: 572, size: 24 },
+  },
+  {
+    // A4 letter: gift-box illustration on top, a centred handwritten message, heart hands below.
+    id: 'letter',
+    name: 'Letter',
+    background: letterBg,
+    width: 620,
+    height: 877,
+    color: '#111111',
+    font: "'Playpen Sans', 'Noto Sans Myanmar', sans-serif",
+    weight: 500,
+    defaultGreeting: '',
+    body: { x: 310, y: 192, maxWidth: 470, maxBottom: 655, size: 15.5, minSize: 9, pitch: 1.62, align: 'center' },
   },
 ];
 
@@ -45,7 +67,6 @@ export interface LoveNoteText {
   date: string; // already written out, e.g. "18 October, 2026"
 }
 
-const FONT = "'Arsenal', 'Noto Sans Myanmar', sans-serif";
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -64,8 +85,8 @@ const loadImage = (src: string) =>
     img.src = src;
   });
 
-const loadFonts = () =>
-  Promise.all([document.fonts.load(`400 40px ${FONT}`), document.fonts.load(`700 40px ${FONT}`), document.fonts.load(`400 40px 'Noto Sans Myanmar'`)]);
+const loadFonts = (font: string, weight: number) =>
+  Promise.all([document.fonts.load(`${weight} 40px ${font}`), document.fonts.load(`700 40px ${font}`), document.fonts.load(`400 40px 'Noto Sans Myanmar'`)]);
 
 // Breaks a paragraph into lines no wider than maxWidth. A word that is wider than a line on its own
 // (Burmese text has few spaces) is broken between characters.
@@ -106,7 +127,9 @@ export interface LoveNoteResult {
 }
 
 export async function drawLoveNote(template: LoveNoteTemplate, text: LoveNoteText, scale = 3): Promise<LoveNoteResult> {
-  const [bg] = await Promise.all([loadImage(template.background), loadFonts()]);
+  const FONT = template.font;
+  const W = template.weight;
+  const [bg] = await Promise.all([loadImage(template.background), loadFonts(FONT, W)]);
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(template.width * scale);
   canvas.height = Math.round(template.height * scale);
@@ -118,9 +141,9 @@ export async function drawLoveNote(template: LoveNoteTemplate, text: LoveNoteTex
   ctx.textBaseline = 'alphabetic';
 
   // Date, centred above the title.
-  if (text.date) {
+  if (text.date && template.date) {
     const d = template.date;
-    ctx.font = `400 ${d.size}px ${FONT}`;
+    ctx.font = `${W} ${d.size}px ${FONT}`;
     ctx.letterSpacing = `${d.spacing}px`;
     ctx.textAlign = 'center';
     ctx.fillText(text.date, d.x + d.spacing / 2, d.y);
@@ -130,13 +153,15 @@ export async function drawLoveNote(template: LoveNoteTemplate, text: LoveNoteTex
   // Greeting: one line, shrunk if it is long.
   ctx.textAlign = 'left';
   const g = template.greeting;
-  let gs = g.size;
-  ctx.font = `400 ${gs}px ${FONT}`;
-  while (ctx.measureText(text.greeting).width > g.maxWidth && gs > 12) {
-    gs -= 0.5;
-    ctx.font = `400 ${gs}px ${FONT}`;
+  if (g && text.greeting) {
+    let gs = g.size;
+    ctx.font = `${W} ${gs}px ${FONT}`;
+    while (ctx.measureText(text.greeting).width > g.maxWidth && gs > 12) {
+      gs -= 0.5;
+      ctx.font = `${W} ${gs}px ${FONT}`;
+    }
+    ctx.fillText(text.greeting, g.x, g.y);
   }
-  if (text.greeting) ctx.fillText(text.greeting, g.x, g.y);
 
   // Message: the largest size at which it fits between the greeting and "With love,".
   const b = template.body;
@@ -145,7 +170,7 @@ export async function drawLoveNote(template: LoveNoteTemplate, text: LoveNoteTex
   let lines: string[] = [];
   let overflow = false;
   for (;;) {
-    ctx.font = `400 ${size}px ${FONT}`;
+    ctx.font = `${W} ${size}px ${FONT}`;
     lines = [];
     for (const p of paragraphs) {
       if (p.trim() === '') lines.push('');
@@ -160,19 +185,20 @@ export async function drawLoveNote(template: LoveNoteTemplate, text: LoveNoteTex
     }
     size -= 0.5;
   }
+  ctx.textAlign = b.align === 'center' ? 'center' : 'left';
   lines.forEach((line, i) => {
     if (line) ctx.fillText(line, b.x, b.y + i * size * b.pitch);
   });
 
   // From, under "With love,".
-  if (text.from) {
+  if (text.from && template.from) {
     ctx.textAlign = 'right';
     const f = template.from;
     let fs = f.size;
-    ctx.font = `400 ${fs}px ${FONT}`;
+    ctx.font = `${W} ${fs}px ${FONT}`;
     while (ctx.measureText(text.from).width > 200 && fs > 12) {
       fs -= 0.5;
-      ctx.font = `400 ${fs}px ${FONT}`;
+      ctx.font = `${W} ${fs}px ${FONT}`;
     }
     ctx.fillText(text.from, f.x, f.y);
   }
