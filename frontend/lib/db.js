@@ -395,6 +395,21 @@ function ensureSchema() {
       )`))
     .then(() => pool.query(`
       CREATE INDEX IF NOT EXISTS survey_responses_created ON survey_responses (created_at DESC)`))
+    // The So Chic calendar: the team's own reminders and special days, shared by every admin. Order
+    // delivery dates are read from orders, not stored here.
+    .then(() => pool.query(`
+      CREATE TABLE IF NOT EXISTS calendar_events (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        event_date DATE NOT NULL,
+        end_date DATE,
+        kind TEXT NOT NULL DEFAULT 'reminder',
+        note TEXT,
+        repeat_yearly BOOLEAN NOT NULL DEFAULT FALSE,
+        created_by TEXT NOT NULL DEFAULT 'superadmin',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )`))
     // User accounts. Roles: superadmin, thai, japan.
     .then(() => pool.query(`
       CREATE TABLE IF NOT EXISTS users (
