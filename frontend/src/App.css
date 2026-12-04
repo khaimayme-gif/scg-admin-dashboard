@@ -1438,3 +1438,7 @@ body {
 }
 
 .orders-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+
+.order-field-wide { grid-column: 1 / -1; }
+.order-address-input { min-height: 96px; resize: vertical; font-family: inherit; line-height: 1.5; }
+.detail-grid dd { white-space: pre-line; }

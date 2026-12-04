@@ -812,12 +812,12 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
                   onChange={(e) => update('deliveryDate', e.target.value)}
                 />
               </div>
-              <div className="order-field">
+              <div className="order-field order-field-wide">
                 <label>Delivery address</label>
-                <input
-                  type="text"
-                  className="item-input"
-                  placeholder="City / Area"
+                <textarea
+                  className="item-input order-address-input"
+                  rows={4}
+                  placeholder="House / building, street, area, city, postcode"
                   value={form.deliveryAddress}
                   onChange={(e) => update('deliveryAddress', e.target.value)}
                 />
