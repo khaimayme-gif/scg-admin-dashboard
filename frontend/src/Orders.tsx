@@ -420,8 +420,19 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
 
   const updateItem = (index: number, key: keyof FormItem, value: string) => {
     setForm((prev) => {
-      const items = prev.items.map((it, i) => (i === index ? { ...it, [key]: value } : it));
-      const resync = key === 'sellingPrice' || key === 'quantity';
+      // Picking (or typing the exact name of) a catalog item fills its original and selling price.
+      const country = (lockedCountry ?? prev.country).trim().toLowerCase() === 'japan' ? 'japan' : 'thailand';
+      const hit = key === 'name' ? catalog.find((c) => c.country === country && c.name.toLowerCase() === value.trim().toLowerCase()) : undefined;
+      const items = prev.items.map((it, i) => {
+        if (i !== index) return it;
+        const next = { ...it, [key]: value };
+        if (hit && hit.name.toLowerCase() !== it.name.trim().toLowerCase()) {
+          next.price = hit.original_cost === null ? '' : String(hit.original_cost);
+          next.sellingPrice = hit.menu_price === null ? '' : String(hit.menu_price);
+        }
+        return next;
+      });
+      const resync = key === 'sellingPrice' || key === 'quantity' || !!hit;
       return { ...prev, items, sellingPrice: resync ? String(sellingSumOf(items)) : prev.sellingPrice };
     });
   };
