@@ -136,6 +136,16 @@ function ensureSchema() {
     // or rename from coming back.
     .then(() => pool.query(`
       CREATE TABLE IF NOT EXISTS schema_flags (name TEXT PRIMARY KEY)`))
+    // One-time: the remaining quick-pick item types for Thailand gifts.
+    .then(() => pool.query(`
+      WITH flag AS (
+        INSERT INTO schema_flags (name) VALUES ('item_types_gifts_v1') ON CONFLICT DO NOTHING RETURNING 1
+      )
+      INSERT INTO item_types (name, code)
+      SELECT v.name, v.code
+      FROM (VALUES ('Dior Lipstick', 'DL'), ('Polaroid Photos', 'PP'), ('Photo Frame', 'PF')) AS v(name, code)
+      WHERE EXISTS (SELECT 1 FROM flag)
+      ON CONFLICT DO NOTHING`))
     .then(() => pool.query(`
       WITH flag AS (
         INSERT INTO schema_flags (name) VALUES ('item_types_menu_v1') ON CONFLICT DO NOTHING RETURNING 1

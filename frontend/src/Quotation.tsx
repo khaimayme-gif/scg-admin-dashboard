@@ -37,6 +37,13 @@ interface Quotation {
   order_no: string | null;
 }
 
+interface CatalogItem {
+  country: 'thailand' | 'japan';
+  name: string;
+  menu_price: number | null;
+  original_cost: number | null;
+}
+
 interface FormItem {
   name: string;
   sellingPrice: string;
@@ -90,6 +97,7 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
   const [items, setItems] = useState<FormItem[]>([emptyItem()]);
 
   const [rates, setRates] = useState<Rates | null>(null);
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [history, setHistory] = useState<Quotation[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -120,6 +128,14 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
 
   useEffect(() => {
     loadHistory();
+    // The item catalogs (Items page), so a line can be picked from them and fill its prices.
+    Promise.all((['thailand', 'japan'] as const).map((c) =>
+      apiFetch(`/items?country=${c}`)
+        .then((res) => (res.ok ? res.json() : []))
+        .then((data) => (Array.isArray(data) ? data.map((i: CatalogItem) => ({ ...i, country: c })) : []))
+    ))
+      .then((lists) => setCatalog(lists.flat()))
+      .catch(() => {});
     apiFetch('/settings')
       .then((res) => res.json())
       .then((data) => {
@@ -131,7 +147,18 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
   }, []);
 
   const updateItem = (index: number, key: keyof FormItem, value: string) => {
-    setItems((prev) => prev.map((it, i) => (i === index ? { ...it, [key]: value } : it)));
+    // Picking (or typing the exact name of) a catalog item fills its original and selling price.
+    const country = priceCurrency === 'JPY' ? 'japan' : 'thailand';
+    const hit = key === 'name' ? catalog.find((c) => c.country === country && c.name.toLowerCase() === value.trim().toLowerCase()) : undefined;
+    setItems((prev) => prev.map((it, i) => {
+      if (i !== index) return it;
+      const next = { ...it, [key]: value };
+      if (hit && hit.name.toLowerCase() !== it.name.trim().toLowerCase()) {
+        next.originalPrice = hit.original_cost === null ? '' : String(hit.original_cost);
+        next.sellingPrice = hit.menu_price === null ? '' : String(hit.menu_price);
+      }
+      return next;
+    }));
   };
 
   const addItem = () => setItems((prev) => [...prev, emptyItem()]);
@@ -412,6 +439,11 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
           {!ready && <p className="warn-text">Set the exchange rates in Settings to use this currency.</p>}
 
           <h3 className="order-subheading">Items (prices in {priceCurrency})</h3>
+          <datalist id="quote-catalog-items">
+            {catalog.filter((c) => c.country === (priceCurrency === 'JPY' ? 'japan' : 'thailand')).map((c, i) => (
+              <option key={i} value={c.name} />
+            ))}
+          </datalist>
           <div className="order-item-lines">
             {items.map((it, index) => (
               <div className="item-row" key={index}>
@@ -419,7 +451,8 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
                   type="text"
                   className="item-input"
                   style={{ flex: 1 }}
-                  placeholder={`Item ${index + 1} name`}
+                  list="quote-catalog-items"
+                  placeholder={`Item ${index + 1} name (from catalog or your own)`}
                   value={it.name}
                   onChange={(e) => updateItem(index, 'name', e.target.value)}
                 />
