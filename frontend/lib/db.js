@@ -434,6 +434,23 @@ function ensureSchema() {
     // Items can have no price of their own (e.g. a cake design that is priced by its size), and
     // item types have a display order for the website menu (set by the menu book import).
     .then(() => pool.query(`ALTER TABLE items ALTER COLUMN menu_price DROP NOT NULL`))
+    // One-time: a starter item (no price yet, hidden from the website) for each quick-pick gift type
+    // that has no item at all in Thailand, so it shows in the quotation and order dropdowns.
+    .then(() => pool.query(`
+      WITH flag AS (
+        INSERT INTO schema_flags (name) VALUES ('items_gifts_seed_v1') ON CONFLICT DO NOTHING RETURNING 1
+      )
+      INSERT INTO items (category, name, menu_price, original_cost, item_code, published, country)
+      SELECT t.name, v.item_name, NULL, NULL, t.code || '01', FALSE, 'thailand'
+      FROM (VALUES
+        ('Cake', 'Cake'), ('Bouquet', 'Bouquet'), ('Dior Lipstick', 'Dior Lipstick'),
+        ('Polaroid Photos', 'Polaroid Photos'), ('Photo Giftbox', 'Photo Giftbox'),
+        ('Photo Frame', 'Photo Frame'), ('Customized T-Shirts', 'Customized T-Shirt')
+      ) AS v(type_name, item_name)
+      JOIN item_types t ON t.name = v.type_name
+      WHERE EXISTS (SELECT 1 FROM flag)
+        AND NOT EXISTS (SELECT 1 FROM items i WHERE i.country = 'thailand' AND i.category = t.name)
+        AND NOT EXISTS (SELECT 1 FROM items i WHERE i.country = 'thailand' AND i.item_code = t.code || '01')`))
     .then(() => pool.query(`ALTER TABLE item_types ADD COLUMN IF NOT EXISTS sort_order INTEGER`))
     .then(() => pool.query(`
       CREATE TABLE IF NOT EXISTS login_attempts (
