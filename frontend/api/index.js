@@ -33,7 +33,6 @@ const ROUTES = {
   dashboard: require('../lib/routes/dashboard'),
   board: require('../lib/routes/board'),
   calendar: require('../lib/routes/calendar'),
-  chat: require('../lib/routes/chat'),
   public: require('../lib/routes/public'),
   templates: require('../lib/routes/templates'),
 };

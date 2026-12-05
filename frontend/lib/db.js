@@ -420,19 +420,8 @@ function ensureSchema() {
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )`))
-    // Chit Chit: each user's chat with the order assistant. draft_json is the quotation the assistant
-    // understood; quotation_id is set once the admin confirms it.
-    .then(() => pool.query(`
-      CREATE TABLE IF NOT EXISTS chat_messages (
-        id SERIAL PRIMARY KEY,
-        username TEXT NOT NULL,
-        role TEXT NOT NULL,
-        text TEXT NOT NULL,
-        draft_json TEXT,
-        quotation_id INTEGER,
-        quote_no TEXT,
-        created_at TIMESTAMPTZ DEFAULT NOW()
-      )`))
+    // Chit Chit was removed: drop its chat table.
+    .then(() => pool.query(`DROP TABLE IF EXISTS chat_messages`))
     // User accounts. Roles: superadmin, thai, japan.
     .then(() => pool.query(`
       CREATE TABLE IF NOT EXISTS users (
