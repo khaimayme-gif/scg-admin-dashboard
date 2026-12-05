@@ -836,7 +836,7 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
 
             <h3 className="order-subheading">Items</h3>
             <p className="stat-sub order-hint">
-              Cost is what you pay. Selling is the price the customer sees on the order details. Details
+              Original is what you pay. Selling is the price the customer sees on the order details. Details
               are the lines under each item, one per line (design, text on cake, size, colour, message…).
             </p>
             <datalist id="order-catalog-items">
@@ -848,7 +848,7 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
               <div className="order-item-head" aria-hidden="true">
                 <span style={{ flex: 1 }}>Item</span>
                 <span className="order-item-qty">Qty</span>
-                <span className="order-item-price">Cost / unit</span>
+                <span className="order-item-price">Original / unit</span>
                 <span className="order-item-price">Selling / unit</span>
                 <span className="order-item-head-spacer" />
               </div>
@@ -877,11 +877,11 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
                       type="number"
                       className="item-input order-item-price"
                       min="0"
-                      placeholder={`Cost (${form.currency})`}
+                      placeholder={`Original (${form.currency})`}
                       value={line.price}
                       onChange={(e) => updateItem(index, 'price', e.target.value)}
-                      aria-label="Cost price per unit"
-                      title="Cost price per unit"
+                      aria-label="Original price per unit"
+                      title="Original price per unit"
                     />
                     <input
                       type="number"

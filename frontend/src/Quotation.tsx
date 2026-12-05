@@ -427,19 +427,19 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
                   type="number"
                   className="item-input order-item-price"
                   min="0"
-                  placeholder="Selling price"
-                  value={it.sellingPrice}
-                  onChange={(e) => updateItem(index, 'sellingPrice', e.target.value)}
-                  aria-label="Selling price"
+                  placeholder="Original price"
+                  value={it.originalPrice}
+                  onChange={(e) => updateItem(index, 'originalPrice', e.target.value)}
+                  aria-label="Original price"
                 />
                 <input
                   type="number"
                   className="item-input order-item-price"
                   min="0"
-                  placeholder="Original price"
-                  value={it.originalPrice}
-                  onChange={(e) => updateItem(index, 'originalPrice', e.target.value)}
-                  aria-label="Original price"
+                  placeholder="Selling price"
+                  value={it.sellingPrice}
+                  onChange={(e) => updateItem(index, 'sellingPrice', e.target.value)}
+                  aria-label="Selling price"
                 />
                 <button
                   className="item-remove"
