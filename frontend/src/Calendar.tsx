@@ -118,7 +118,7 @@ export default function Calendar({ onOpenOrder }: { onOpenOrder: (orderId: numbe
       push(dl.date, {
         key: `d${dl.id}`,
         type: 'delivery',
-        text: dl.customerName || dl.recipient || `Order #${dl.id}`,
+        text: `${dl.orderNo ?? `#${dl.id}`} · ${dl.customerName || dl.recipient}`,
         faded: dl.delivered,
         delivery: dl,
         title: dl.delivered ? 'Already delivered' : 'To deliver',
