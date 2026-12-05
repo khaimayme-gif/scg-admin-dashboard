@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { setUnauthorizedHandler } from './api';
 import Sidebar from './Sidebar';
-import Quotation from './Quotation'; 
+import Quotation from './Quotation';
+import ChitChit from './ChitChit';
 import QRCodeGenerator from './QRCodeGenerator';
 import Login from './Login';
 import './App.css';
@@ -137,6 +138,7 @@ export default function App() {
         {page === 'qrnotes' && <QrNotes intent={qrNoteIntent} onIntentHandled={() => setQrNoteIntent(null)} />}
         {page === 'siterequests' && <SiteRequests onOpenSite={(id) => { setOpenSiteId(id); setActive('websites'); }} />}
         {page === 'websites' && <Websites openSiteId={openSiteId} onOpened={() => setOpenSiteId(null)} onCreateQrNote={(intent) => { setQrNoteIntent(intent); setActive('qrnotes'); }} />}
+        {page === 'chitchit' && <ChitChit />}
         {page === 'quotation' && <Quotation onMakeOrder={handleMakeOrder} />} 
         {page === 'qr' && <QRCodeGenerator />}
         {page === 'lovenotes' && <LoveNotes />}
