@@ -345,7 +345,7 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
             </ol>
             <p className="quote-total">
               Quotation is {money(quoteTotal(lastQuotation), priceCur(lastQuotation))} in total.
-              {alsoIn(lastQuotation) && <><br />({alsoIn(lastQuotation)})</>}
+              {alsoIn(lastQuotation) && <><br /><span className="quote-converted">{alsoIn(lastQuotation)}</span></>}
             </p>
           </div>
           <p className="stat-sub">
@@ -500,7 +500,7 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
             </div>
             <div className="order-field">
               <label>Total also shown in {payCurrency}</label>
-              <div className="order-profit">
+              <div className={`order-profit ${payCurrency !== priceCurrency && ready ? 'order-converted' : ''}`}>
                 {payCurrency === priceCurrency ? 'Same as the total' : ready ? `≈ ${money(totalPay, payCurrency)}` : 'Set rates in Settings'}
               </div>
             </div>
@@ -563,7 +563,7 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
                         </td>
                         <td className="items-price-cell num-col">
                           {money(quoteTotal(q), priceCur(q))}
-                          {alsoIn(q) && <small className="cell-sub">{alsoIn(q)}</small>}
+                          {alsoIn(q) && <span className="quote-converted">{alsoIn(q)}</span>}
                         </td>
                         <td className="row-action-cell">
                           <button
@@ -601,7 +601,7 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
                                       ))}
                                     </div>
                                     {payCur(q) !== priceCur(q) && (
-                                      <span className="cell-sub">≈ {money(payTotal(q), payCur(q))}</span>
+                                      <span className="quote-converted">≈ {money(payTotal(q), payCur(q))}</span>
                                     )}
                                   </dd>
                                 </div>

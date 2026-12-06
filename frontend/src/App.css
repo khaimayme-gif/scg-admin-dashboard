@@ -1448,3 +1448,8 @@ body {
 .love-note-choice img { display: block; width: 100%; aspect-ratio: 624 / 892; object-fit: cover; object-position: top; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
 .love-note-choice:hover { border-color: var(--blush-deep); }
 .love-note-choice.is-selected { border-color: var(--pink); background: var(--blush); font-weight: 600; }
+
+/* The total converted into the currency the customer pays in: easy to spot. */
+.quote-converted { display: block; margin-top: 3px; font-family: var(--num); font-size: 16px; font-weight: 700; color: var(--pink); white-space: nowrap; }
+.quote-total .quote-converted { display: inline-block; font-size: 20px; }
+.order-profit.order-converted { font-size: 22px; font-weight: 700; color: var(--pink); }
