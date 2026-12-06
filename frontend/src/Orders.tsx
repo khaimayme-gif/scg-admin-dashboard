@@ -4,7 +4,6 @@ import { renderOrderPng } from './orderImage';
 import { downloadBlob } from './quotationImage';
 import { renderUpcomingOrdersPdf } from './printList';
 import { useRole, lockedCountryOf } from './role';
-import { platformFeeJpy } from './platformFee';
 
 interface OrderItem {
   name: string;
@@ -34,7 +33,6 @@ interface Order {
   delivery_date: string | null;
   delivery_address: string | null;
   delivery_note: string | null;
-  platform_fee_jpy: number | null; // Japan orders only
   amount_paid: number | null; // partially paid orders: how much has been paid so far
   board_stage?: string; // todo / in_progress / done / closed on So Chic Board
 }
@@ -63,7 +61,6 @@ interface Totals {
   sellingThb: number;
   costThb: number;
   revenueThb: number;
-  platformFeeThb?: number; // SochicGifts fees on Japan orders
 }
 
 interface MonthStats extends Totals {
@@ -150,7 +147,7 @@ const monthLabel = (ym: string) => {
   return new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 };
 
-function StatCards({ totals, cancelledCount, showFees }: { totals: Totals; cancelledCount: number; showFees: boolean }) {
+function StatCards({ totals, cancelledCount }: { totals: Totals; cancelledCount: number }) {
   return (
     <div className="stat-grid">
       <div className="stat-card">
@@ -174,13 +171,6 @@ function StatCards({ totals, cancelledCount, showFees }: { totals: Totals; cance
         </span>
         <span className="stat-sub">Collected minus cost</span>
       </div>
-      {showFees && (totals.platformFeeThb ?? 0) > 0 && (
-        <div className="stat-card">
-          <span className="stat-label">Platform fees</span>
-          <span className="stat-value">{fmt(totals.platformFeeThb ?? 0)} THB</span>
-          <span className="stat-sub">From Japan orders, added to SochicGifts revenue</span>
-        </div>
-      )}
     </div>
   );
 }
@@ -308,7 +298,6 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
   const [orders, setOrders] = useState<Order[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
-  const [rates, setRates] = useState<{ thbToJpy: number; thbToMmk: number } | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [form, setForm] = useState<FormState>(emptyForm());
@@ -393,10 +382,6 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
 
   useEffect(() => {
     loadAll();
-    apiFetch('/settings')
-      .then((res) => res.json())
-      .then((s) => setRates(s.rateThbToJpy && s.rateThbToMmk ? { thbToJpy: s.rateThbToJpy, thbToMmk: s.rateThbToMmk } : null))
-      .catch(() => {});
     // Each country has its own catalog; the order form suggests the one that matches the order.
     Promise.all((['thailand', 'japan'] as const).map((c) =>
       apiFetch(`/items?country=${c}`)
@@ -612,15 +597,6 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
     0
   );
   const formRevenue = Number(form.sellingPrice || 0) - formCost;
-  // Live preview of the SochicGifts platform fee (Japan orders). The server recalculates it on save.
-  const formFeeJpy = (() => {
-    const selling = Number(form.sellingPrice) || 0;
-    if (form.currency === 'JPY') return platformFeeJpy(selling);
-    if (!rates) return null;
-    if (form.currency === 'THB') return platformFeeJpy(selling * rates.thbToJpy);
-    if (form.currency === 'MMK') return platformFeeJpy((selling / rates.thbToMmk) * rates.thbToJpy);
-    return null;
-  })();
 
   // Every month that has orders, plus the current month so it is always selectable.
   const monthOptions = Array.from(
@@ -686,9 +662,9 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
                 )}
               </div>
               {view === 'monthly' ? (
-                <StatCards totals={monthTotals} cancelledCount={monthTotals.cancelledCount} showFees={!lockedCountry} />
+                <StatCards totals={monthTotals} cancelledCount={monthTotals.cancelledCount} />
               ) : (
-                <StatCards totals={stats} cancelledCount={stats.cancelledCount} showFees={!lockedCountry} />
+                <StatCards totals={stats} cancelledCount={stats.cancelledCount} />
               )}
               {stats.unconverted > 0 && (
                 <p className="error-text">
@@ -964,14 +940,6 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
                   {fmt(formRevenue)} {form.currency}
                 </div>
               </div>
-              {(lockedCountry ?? form.country).trim().toLowerCase() === 'japan' && (
-                <div className="order-field">
-                  <label>Platform fee (auto, in yen)</label>
-                  <div className="order-profit">
-                    {formFeeJpy === null ? 'Set rates in Settings' : `${fmt(formFeeJpy)} Yen`}
-                  </div>
-                </div>
-              )}
             </div>
 
             <div className="order-field">
@@ -1088,9 +1056,6 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
                                   <dl className="detail-grid">
                                     <div><dt>Country</dt><dd>{o.country || '—'}</dd></div>
                                     <div><dt>Channel</dt><dd>{o.channel ? (CHANNELS[o.channel] ?? o.channel) : '—'}</dd></div>
-                                    {o.platform_fee_jpy !== null && (
-                                      <div><dt>Platform fee</dt><dd className="items-price-cell">{fmt(o.platform_fee_jpy)} Yen</dd></div>
-                                    )}
                                     <div><dt>Selling price</dt><dd className="items-price-cell">{fmt(o.selling_price)} {o.currency}</dd></div>
                                     {o.status === 'partially_paid' && o.amount_paid ? (
                                       <>
