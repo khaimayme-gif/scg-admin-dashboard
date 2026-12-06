@@ -201,7 +201,7 @@ const emptyForm = (): FormState => ({
   notes: '',
   recipient: '',
   recipientPhone: '',
-  deliveryDate: '',
+  deliveryDate: todayLocal(),
   deliveryAddress: '',
   deliveryNote: '',
   amountPaid: '',
