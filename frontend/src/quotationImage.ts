@@ -14,7 +14,7 @@ export interface QuotationImageData {
   quoteDate: string; // YYYY-MM-DD
   currency: 'THB' | 'JPY' | 'MMK'; // what the item prices and the total are in (THB for Thailand, JPY for Japan)
   items: { name: string; sellingPrice: number }[];
-  // When the customer pays in another currency, the total is also shown in it, small, under the total.
+  // When the customer pays in another currency, the total is also shown in it, big, under the total.
   equivalent?: { currency: 'THB' | 'JPY' | 'MMK'; amount: number } | null;
 }
 
@@ -87,7 +87,10 @@ export async function renderQuotationPng(data: QuotationImageData): Promise<Blob
 
   // Up to 4 rows the card is exactly 1080x1350 like the template; more rows make it taller.
   const extraRows = Math.max(0, rows.length - BASE_ROWS);
-  const H = BASE_H + extraRows * ROW_PITCH;
+  // When the customer pays in another currency, that amount gets its own big line under the total.
+  const hasEquivalent = !!data.equivalent && data.equivalent.currency !== data.currency;
+  const CONV = hasEquivalent ? 78 : 0;
+  const H = BASE_H + extraRows * ROW_PITCH + CONV;
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -182,22 +185,27 @@ export async function renderQuotationPng(data: QuotationImageData): Promise<Blob
   ctx.font = `700 ${ROW_SIZE}px ${FONT}`;
   ctx.fillText(withCurrency(total, data.currency), TEXT_R, totalY);
 
-  if (data.equivalent && data.equivalent.currency !== data.currency) {
-    ctx.textAlign = 'right';
+  if (data.equivalent && hasEquivalent) {
+    const cy = totalY + 74;
+    ctx.textAlign = 'left';
     ctx.fillStyle = GRAY;
-    ctx.font = `400 24px ${FONT}`;
-    ctx.fillText(`≈ ${withCurrency(data.equivalent.amount, data.equivalent.currency)}`, TEXT_R, totalY + 34);
+    ctx.font = `600 ${ROW_SIZE}px ${FONT}`;
+    ctx.fillText(`In ${data.equivalent.currency}`, TEXT_L, cy);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = PINK;
+    ctx.font = `700 54px ${FONT}`;
+    ctx.fillText(`≈ ${withCurrency(data.equivalent.amount, data.equivalent.currency)}`, TEXT_R, cy);
   }
 
   // Footer.
   ctx.textAlign = 'center';
   ctx.fillStyle = GRAY;
   ctx.font = `400 26px ${FONT}`;
-  ctx.fillText('This quotation is valid for 24 hours. Product availability and', W / 2, totalY + 87);
-  ctx.fillText('prices are subject to change until your order is confirmed.', W / 2, totalY + 122);
+  ctx.fillText('This quotation is valid for 24 hours. Product availability and', W / 2, totalY + CONV + 87);
+  ctx.fillText('prices are subject to change until your order is confirmed.', W / 2, totalY + CONV + 122);
   ctx.fillStyle = PINK;
   ctx.font = `500 26px ${FONT}`;
-  ctx.fillText('Thank you for choosing So Chic Gifts ♡', W / 2, totalY + 167);
+  ctx.fillText('Thank you for choosing So Chic Gifts ♡', W / 2, totalY + CONV + 167);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not create the image.'))), 'image/png');
