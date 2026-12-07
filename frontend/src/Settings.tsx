@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
 import { apiFetch, jsonBody } from './api';
 import UsersSection from './UsersSection';
+import { useRole } from './role';
 
 export default function Settings() {
+  // The Japan admin can only change the yen rate; the baht rates and the sign-in list are the super admin's.
+  const japanOnly = useRole() === 'japan';
   const [rateThbToMmk, setRateThbToMmk] = useState('');
   const [rateJpyToMmk, setRateJpyToMmk] = useState('');
   const [rateThbSellMmk, setRateThbSellMmk] = useState('');
@@ -30,16 +33,18 @@ export default function Settings() {
     setStatus('saving');
     setErrorMsg('');
     try {
-      const res = await apiFetch('/settings/save', jsonBody({
-        rateThbToMmk: Number(rateThbToMmk) || 0,
-        rateJpyToMmk: Number(rateJpyToMmk) || 0,
-        rateThbSellMmk: Number(rateThbSellMmk) || 0,
-      }));
-      if (!res.ok) throw new Error();
+      const res = japanOnly
+        ? await apiFetch('/settings/jpy', jsonBody({ rateJpyToMmk: Number(rateJpyToMmk) || 0 }))
+        : await apiFetch('/settings/save', jsonBody({
+            rateThbToMmk: Number(rateThbToMmk) || 0,
+            rateJpyToMmk: Number(rateJpyToMmk) || 0,
+            rateThbSellMmk: Number(rateThbSellMmk) || 0,
+          }));
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '');
       setStatus('saved');
       setTimeout(() => setStatus('idle'), 2000);
-    } catch {
-      setErrorMsg('Could not save the rates.');
+    } catch (e) {
+      setErrorMsg(e instanceof Error && e.message ? e.message : 'Could not save the rates.');
       setStatus('error');
     }
   };
@@ -48,12 +53,13 @@ export default function Settings() {
     <div className="page">
       <header className="page-header">
         <h1>Settings</h1>
-        <p className="page-subtitle">Exchange rates used to show quotes in all three currencies, and the people who can sign in.</p>
+        <p className="page-subtitle">{japanOnly ? 'The yen exchange rate used on quotations and orders.' : 'Exchange rates used to show quotes in all three currencies, and the people who can sign in.'}</p>
       </header>
 
       <div className="calc-panel" style={{ maxWidth: 420 }}>
         <h2 className="panel-label">Exchange rates</h2>
 
+        {!japanOnly && (<>
         <div className="delivery-row">
           <label htmlFor="rate-thb-mmk">1 THB =</label>
           <div className="item-input-cost-wrap">
@@ -89,6 +95,7 @@ export default function Settings() {
           </div>
           <small className="rate-note">Selling rate</small>
         </div>
+        </>)}
 
         <div className="delivery-row">
           <label htmlFor="rate-jpy-mmk">1 JPY =</label>
@@ -125,7 +132,7 @@ export default function Settings() {
         {status === 'error' && <p className="error-text">{errorMsg}</p>}
       </div>
 
-      <UsersSection />
+      {!japanOnly && <UsersSection />}
     </div>
   );
 }

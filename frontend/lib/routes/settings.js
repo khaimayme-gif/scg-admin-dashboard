@@ -15,6 +15,24 @@ module.exports = async (req, res, [first]) => {
     });
   }
 
+  // The Japan admin may change only the yen rate (1 JPY = x MMK). The baht rates stay as the super
+  // admin set them, and the yen/baht rate is worked out again from the saved baht selling rate.
+  if (first === 'jpy' && req.method === 'POST') {
+    const session = await requireAuth(req, res);
+    if (!session) return;
+    if (session.role !== 'japan' && session.role !== 'superadmin') return res.status(403).json({ error: 'You do not have access to this' });
+    await ensureSchema();
+    const jpyToMmk = Number((req.body || {}).rateJpyToMmk);
+    if (!(jpyToMmk > 0)) return res.status(400).json({ error: 'The rate must be more than 0' });
+    const row = (await pool.query('SELECT rate_thb_sell_mmk FROM settings WHERE id = 1')).rows[0] || {};
+    if (!(row.rate_thb_sell_mmk > 0)) return res.status(400).json({ error: 'The super admin needs to set the baht rates first.' });
+    await pool.query(
+      `UPDATE settings SET rate_jpy_to_mmk = $1, rate_mmk_to_jpy = $2, rate_thb_to_jpy = $3, updated_at = NOW() WHERE id = 1`,
+      [jpyToMmk, 1 / jpyToMmk, row.rate_thb_sell_mmk / jpyToMmk]
+    );
+    return res.status(200).json({ ok: true });
+  }
+
   if (first === 'save' && req.method === 'POST') {
     if (!await requireSuper(req, res)) return;
     await ensureSchema();
