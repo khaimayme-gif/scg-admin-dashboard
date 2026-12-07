@@ -85,7 +85,7 @@ interface Block { text: string; size: number; weight: number; color: string; gap
 const LABELS = {
   th: {
     senderName: 'ชื่อผู้ส่ง', senderPhone: 'เบอร์โทรผู้ส่ง', name: 'ชื่อผู้รับ', address: 'ที่อยู่ผู้รับ', phone: 'เบอร์โทรผู้รับ', items: 'Items',
-    sender: 'โซ ชิค กิฟต์ส ประเทศไทย', phoneNo: '0834412608',
+    sender: 'So Chic Gifts', phoneNo: '0834412608',
   },
   jp: {
     senderName: '送り主のお名前', senderPhone: '送り主の電話番号', name: 'お届け先のお名前', address: 'お届け先のご住所', phone: 'お届け先の電話番号', items: 'ご注文の品',
