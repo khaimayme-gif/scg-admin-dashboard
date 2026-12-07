@@ -1,9 +1,13 @@
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/700.css';
+import '@fontsource/noto-sans-thai/400.css';
+import '@fontsource/noto-sans-thai/600.css';
+import '@fontsource/noto-sans-thai/700.css';
 
 // The "upcoming orders" printout for the feltboard: one cut-out card per order, six to an A4 page,
-// black and white. Cards are drawn on a canvas (so Thai and Myanmar text comes out right) and the
+// black and white. Each card carries the delivery date, the sender and recipient details in Thai
+// (so it can be shown at the Kerry Express counter) and the items. Cards are drawn on a canvas (so Thai and Myanmar text comes out right) and the
 // pages are packed into a PDF.
 
 export interface PrintOrder {
@@ -49,11 +53,6 @@ const prettyDate = (s: string) => {
   const d = parse(s);
   return `${DAY[d.getDay()]} ${d.getDate()} ${MONTH[d.getMonth()]}`;
 };
-const dayDiff = (s: string, today: Date) =>
-  !s ? 99 : Math.round((parse(s).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400000);
-
-const countryTag = (c: string) => (c.toLowerCase().includes('jap') ? 'JP' : c.toLowerCase().includes('thai') ? 'TH' : c.slice(0, 2).toUpperCase());
-
 // Breaks text into lines that fit the width. Word breaks come from Intl.Segmenter, so Thai and
 // Myanmar text (which has no spaces) wraps at word boundaries too.
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
@@ -75,31 +74,36 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
   return out.filter((l, i) => l || i === 0);
 }
 
-interface Block { text: string; size: number; weight: number; color: string; gapBefore: number; indent?: number }
+interface Block { text: string; size: number; weight: number; color: string; gapBefore: number; indent?: number; rule?: boolean }
+
+// The sender never changes: it is always the shop.
+const SENDER_NAME = 'โซ ชิค กิฟต์ส ประเทศไทย';
+const SENDER_PHONE = '0834412608';
+
+// Delivery charges are not items in the parcel, so they never go on the card.
+const isDeliveryFee = (name: string) => /deliver|shipping|ค่าส่ง|ค่าจัดส่ง/i.test(name);
 
 function blocksFor(o: PrintOrder): Block[] {
   const b: Block[] = [];
-  const who = o.recipient || o.customer;
-  b.push({ text: who, size: 34, weight: 700, color: INK, gapBefore: 0 });
-  const sub = [o.recipient && o.customer && o.recipient !== o.customer ? `Customer: ${o.customer}` : '', o.phone ? `Tel ${o.phone}` : ''].filter(Boolean).join('  ·  ');
-  if (sub) b.push({ text: sub, size: 25, weight: 400, color: SOFT, gapBefore: 4 });
-  b.push({ text: 'ITEMS', size: 20, weight: 700, color: SOFT, gapBefore: 18 });
-  for (const it of o.items) {
-    b.push({ text: `${it.quantity} ×  ${it.name}`, size: 28, weight: 600, color: INK, gapBefore: 6 });
-    if (it.details) b.push({ text: it.details, size: 22, weight: 400, color: SOFT, gapBefore: 2, indent: 40 });
-  }
-  if (o.address) {
-    b.push({ text: 'DELIVER TO', size: 20, weight: 700, color: SOFT, gapBefore: 18 });
-    b.push({ text: o.address, size: 25, weight: 400, color: INK, gapBefore: 4 });
-  }
-  if (o.note) {
-    b.push({ text: 'NOTE', size: 20, weight: 700, color: SOFT, gapBefore: 14 });
-    b.push({ text: o.note, size: 25, weight: 400, color: INK, gapBefore: 4 });
+  const field = (label: string, value: string, first = false) => {
+    b.push({ text: label, size: 25, weight: 600, color: SOFT, gapBefore: first ? 0 : 14 });
+    b.push({ text: value || '—', size: 35, weight: 700, color: INK, gapBefore: 2 });
+  };
+  field('ชื่อผู้ส่ง', SENDER_NAME, true);
+  field('เบอร์โทรผู้ส่ง', SENDER_PHONE);
+  b.push({ text: '', size: 0, weight: 400, color: INK, gapBefore: 14, rule: true });
+  field('ชื่อผู้รับ', o.recipient || o.customer, true);
+  field('ที่อยู่ผู้รับ', o.address);
+  field('เบอร์โทรผู้รับ', o.phone);
+  b.push({ text: '', size: 0, weight: 400, color: INK, gapBefore: 14, rule: true });
+  b.push({ text: 'Items', size: 25, weight: 600, color: SOFT, gapBefore: 0 });
+  for (const it of o.items.filter((i) => !isDeliveryFee(i.name))) {
+    b.push({ text: `${it.quantity}x ${it.name}`, size: 33, weight: 600, color: INK, gapBefore: 6 });
   }
   return b;
 }
 
-function drawCard(ctx: CanvasRenderingContext2D, o: PrintOrder, x: number, y: number, today: Date) {
+function drawCard(ctx: CanvasRenderingContext2D, o: PrintOrder, x: number, y: number) {
   // Cutting line.
   ctx.save();
   ctx.setLineDash([14, 10]);
@@ -117,24 +121,11 @@ function drawCard(ctx: CanvasRenderingContext2D, o: PrintOrder, x: number, y: nu
   ctx.fillStyle = INK;
   ctx.font = `700 64px ${FONT}`;
   ctx.fillText(prettyDate(o.deliveryDate), left, top);
-  const tag = countryTag(o.country);
-  ctx.font = `700 26px ${FONT}`;
-  const tagW = ctx.measureText(tag).width + 28;
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = INK;
-  ctx.beginPath();
-  ctx.roundRect(left + width - tagW, top + 4, tagW, 42, 21);
-  ctx.stroke();
-  ctx.textAlign = 'center';
-  ctx.fillText(tag, left + width - tagW / 2, top + 11);
-  ctx.textAlign = 'left';
   top += 76;
 
-  const diff = dayDiff(o.deliveryDate, today);
-  const when = diff === 0 ? 'TODAY' : diff === 1 ? 'TOMORROW' : '';
   ctx.font = `600 22px ${FONT}`;
   ctx.fillStyle = SOFT;
-  ctx.fillText(`${o.orderNo}${when ? `   ·   ${when}` : ''}`, left, top);
+  ctx.fillText(o.orderNo, left, top);
   top += 34;
   ctx.fillStyle = INK;
   ctx.fillRect(left, top, width, 3);
@@ -145,8 +136,14 @@ function drawCard(ctx: CanvasRenderingContext2D, o: PrintOrder, x: number, y: nu
   const blocks = blocksFor(o);
   const lay = (scale: number) => {
     let h = 0;
-    const rows: { text: string; size: number; weight: number; color: string; gap: number; indent: number }[] = [];
+    const rows: { text: string; size: number; weight: number; color: string; gap: number; indent: number; rule?: boolean }[] = [];
     for (const b of blocks) {
+      if (b.rule) {
+        const gap = Math.round(b.gapBefore * scale);
+        rows.push({ text: '', size: 0, weight: 400, color: INK, gap, indent: 0, rule: true });
+        h += gap + 14;
+        continue;
+      }
       const size = Math.round(b.size * scale);
       ctx.font = `${b.weight} ${size}px ${FONT}`;
       const lines = wrap(ctx, b.text, width - (b.indent ?? 0));
@@ -170,7 +167,7 @@ function drawCard(ctx: CanvasRenderingContext2D, o: PrintOrder, x: number, y: nu
   let used = 0;
   for (let i = 0; i < laid.rows.length; i++) {
     const r = laid.rows[i];
-    const step = r.gap + Math.round(r.size * 1.25);
+    const step = r.gap + (r.rule ? 14 : Math.round(r.size * 1.25));
     if (used + step > space) {
       ctx.font = `600 22px ${FONT}`;
       ctx.fillStyle = INK;
@@ -179,6 +176,12 @@ function drawCard(ctx: CanvasRenderingContext2D, o: PrintOrder, x: number, y: nu
     }
     used += step;
     top += r.gap;
+    if (r.rule) {
+      ctx.fillStyle = SOFT;
+      ctx.fillRect(left, top + 4, width, 2);
+      top += 14;
+      continue;
+    }
     ctx.font = `${r.weight} ${r.size}px ${FONT}`;
     ctx.fillStyle = r.color;
     ctx.fillText(r.text, left + r.indent, top);
@@ -204,7 +207,7 @@ function drawPage(orders: PrintOrder[], pageNo: number, pages: number, today: Da
   orders.forEach((o, i) => {
     const col = i % COLS;
     const row = Math.floor(i / COLS);
-    drawCard(ctx, o, MARGIN_SIDE + col * CELL_W, MARGIN_TOP + row * CELL_H, today);
+    drawCard(ctx, o, MARGIN_SIDE + col * CELL_W, MARGIN_TOP + row * CELL_H);
   });
   return canvas;
 }
@@ -266,6 +269,8 @@ export async function renderUpcomingOrdersPdf(orders: PrintOrder[], heading = 'S
     document.fonts.load(`700 64px ${FONT}`),
     document.fonts.load(`600 28px ${FONT}`),
     document.fonts.load(`400 25px ${FONT}`),
+    document.fonts.load(`700 28px 'Noto Sans Thai'`),
+    document.fonts.load(`600 21px 'Noto Sans Thai'`),
   ]);
   const today = new Date();
   const pageCount = Math.ceil(orders.length / CARDS_PER_PAGE);
