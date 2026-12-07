@@ -32,7 +32,7 @@ module.exports = async (req, res, [first]) => {
 
   const [ordersResult, settingsResult] = await Promise.all([
     pool.query(
-      `SELECT status, country, currency, selling_price, cost, revenue, platform_fee_jpy,
+      `SELECT status, country, currency, selling_price, cost, revenue,
               to_char(order_date, 'YYYY-MM') AS month
        FROM orders
        ${scope ? `WHERE lower(btrim(country)) = '${scope}'` : ''}`
@@ -54,17 +54,14 @@ module.exports = async (req, res, [first]) => {
       unconverted += 1;
       continue;
     }
-    // SochicGifts' platform fee on Japan orders is stored in yen.
-    const fee = row.platform_fee_jpy && rates.thbToJpy ? row.platform_fee_jpy / rates.thbToJpy : 0;
     const bucket = countries[countryKey(row.country)];
     const m = (bucket[row.month] = bucket[row.month] || {
-      month: row.month, orderCount: 0, sellingThb: 0, costThb: 0, revenueThb: 0, platformFeeThb: 0,
+      month: row.month, orderCount: 0, sellingThb: 0, costThb: 0, revenueThb: 0,
     });
     m.orderCount += 1;
     m.sellingThb += sell;
     m.costThb += cost;
     m.revenueThb += revenue;
-    m.platformFeeThb += fee;
   }
 
   const round = (m) => ({
@@ -72,7 +69,6 @@ module.exports = async (req, res, [first]) => {
     sellingThb: Math.round(m.sellingThb),
     costThb: Math.round(m.costThb),
     revenueThb: Math.round(m.revenueThb),
-    platformFeeThb: Math.round(m.platformFeeThb),
   });
   const out = {};
   for (const [key, byMonth] of Object.entries(countries)) {

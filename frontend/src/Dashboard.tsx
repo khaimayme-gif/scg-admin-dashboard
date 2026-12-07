@@ -28,7 +28,6 @@ interface MonthRow {
   sellingThb: number;
   costThb: number;
   revenueThb: number; // selling price minus cost
-  platformFeeThb: number; // SochicGifts platform fee (Japan orders)
 }
 
 type CountryKey = 'thailand' | 'japan' | 'other';
@@ -46,7 +45,6 @@ interface Totals {
   selling: number;
   cost: number;
   revenue: number;
-  fee: number;
 }
 
 const PAYMENT_LABELS: Record<string, string> = {
@@ -113,7 +111,7 @@ const keyOf = (country: string): CountryKey => {
   return c === 'thailand' || c === 'japan' ? c : 'other';
 };
 
-const emptyTotals = (): Totals => ({ orders: 0, selling: 0, cost: 0, revenue: 0, fee: 0 });
+const emptyTotals = (): Totals => ({ orders: 0, selling: 0, cost: 0, revenue: 0 });
 
 interface DashboardProps {
   onOpenOrder?: (orderId: number) => void;
@@ -155,13 +153,12 @@ export default function Dashboard({ onOpenOrder }: DashboardProps) {
         selling: t.selling + r.sellingThb,
         cost: t.cost + r.costThb,
         revenue: t.revenue + r.revenueThb,
-        fee: t.fee + r.platformFeeThb,
       };
     }, emptyTotals());
 
-  // What SochicGifts itself earns: Thai (and other) order revenue plus the platform fees on
-  // Japan orders. The revenue on Japan orders belongs to the Japan admin.
-  const scgProfit = (key: CountryKey, t: Totals) => (key === 'japan' ? t.fee : t.revenue);
+  // What SochicGifts itself earns: Thai (and other) order revenue. The revenue on Japan orders
+  // belongs to the Japan admin, so it is not counted here.
+  const scgProfit = (key: CountryKey, t: Totals) => (key === 'japan' ? 0 : t.revenue);
   const scgProfitFor = (list: CountryKey[], ym: string) =>
     list.reduce((sum, key) => sum + scgProfit(key, totalsFor([key], ym)), 0);
 
@@ -211,9 +208,9 @@ export default function Dashboard({ onOpenOrder }: DashboardProps) {
   const chartTitle = view === 'all' ? 'SochicGifts profit by month' : view === 'japan' ? (isLocked ? 'Your profit by month' : 'Japan admin profit by month') : isLocked ? 'Your profit by month' : 'Profit by month';
   const chartNote =
     view === 'all'
-      ? 'Profit = revenue on Thailand orders + SochicGifts platform fees on Japan orders, in THB at the Settings rates, before expenses.'
+      ? 'Profit = revenue on Thailand orders, in THB at the Settings rates, before expenses. Japan order revenue belongs to the Japan admin.'
       : view === 'japan'
-        ? 'Profit = selling price minus cost on Japan orders. The platform fee is shown separately.'
+        ? 'Profit = selling price minus cost on Japan orders.'
         : 'Profit = selling price minus cost, in THB at the Settings rates.';
 
   const orderRow = (o: Order, flag?: 'overdue') => (
@@ -290,7 +287,6 @@ export default function Dashboard({ onOpenOrder }: DashboardProps) {
                 {month === thisMonth
                   ? card('After expenses', money(curProfit - expensesNow), `Expenses ${money(expensesNow)} this month`, curProfit - expensesNow < 0)
                   : card('After expenses', '—', 'Expenses are tracked for the current month')}
-                {card('Platform fees', money(totalsFor(['japan'], month).fee), 'From Japan orders, part of the profit above')}
                 {card('Orders', String(cur.orders), `${totalsFor(['thailand'], month).orders} Thailand · ${totalsFor(['japan'], month).orders} Japan`)}
                 {deliverCard}
               </>
@@ -310,7 +306,6 @@ export default function Dashboard({ onOpenOrder }: DashboardProps) {
                 {card('Collected', money(cur.selling), 'Selling price total')}
                 {card('Cost', money(cur.cost))}
                 {card(isLocked ? 'Your profit' : 'Japan admin profit', money(cur.revenue), `${deltaText}, selling price minus cost`, cur.revenue < 0)}
-                {card('SochicGifts platform fees', money(cur.fee), 'All platform fees from Japan orders')}
                 {deliverCard}
               </>
             )}
@@ -330,7 +325,6 @@ export default function Dashboard({ onOpenOrder }: DashboardProps) {
                       <th className="num-col">Collected</th>
                       <th className="num-col">Cost</th>
                       <th className="num-col">Revenue</th>
-                      <th className="num-col">Platform fees</th>
                       <th className="num-col">SochicGifts profit</th>
                     </tr>
                   </thead>
@@ -346,7 +340,6 @@ export default function Dashboard({ onOpenOrder }: DashboardProps) {
                           <td className="items-price-cell num-col">
                             {fmt(t.revenue)} THB
                           </td>
-                          <td className="items-price-cell num-col">{t.fee ? `${fmt(t.fee)} THB` : '—'}</td>
                           <td className="items-price-cell num-col"><strong>{fmt(scgProfit(k, t))} THB</strong></td>
                         </tr>
                       );
@@ -357,13 +350,12 @@ export default function Dashboard({ onOpenOrder }: DashboardProps) {
                       <td className="items-price-cell num-col">{fmt(cur.selling)} THB</td>
                       <td className="items-price-cell num-col">{fmt(cur.cost)} THB</td>
                       <td className="items-price-cell num-col">{fmt(cur.revenue)} THB</td>
-                      <td className="items-price-cell num-col">{fmt(cur.fee)} THB</td>
                       <td className="items-price-cell num-col"><strong>{fmt(curProfit)} THB</strong></td>
                     </tr>
                   </tbody>
                 </table>
               </div>
-              <p className="stat-sub dash-foot">The revenue on Japan orders is the Japan admin's. SochicGifts' profit from Japan is the platform fee.</p>
+              <p className="stat-sub dash-foot">The revenue on Japan orders is the Japan admin's, so it is not part of SochicGifts' profit.</p>
             </section>
           )}
 

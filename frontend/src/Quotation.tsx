@@ -3,7 +3,6 @@ import { apiFetch, jsonBody } from './api';
 import { renderQuotationPng, downloadBlob } from './quotationImage';
 import type { QuotationForOrder } from './Orders';
 import { useRole, lockedCountryOf } from './role';
-import { platformFeeJpy } from './platformFee';
 
 type PriceCurrency = 'THB' | 'JPY';
 type PayCurrency = 'THB' | 'JPY' | 'MMK';
@@ -27,7 +26,6 @@ interface Quotation {
   revenue_thb: number;
   total_mmk: number | null;
   total_jpy: number | null;
-  platform_fee_jpy: number | null; // Japan quotations only
   price_currency: PriceCurrency; // what the prices were typed in
   pay_currency: PayCurrency; // what the customer is quoted and pays in
   total_pay: number | null; // total in pay_currency, as quoted
@@ -192,9 +190,6 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
     !calcRates ? thb : cur === 'JPY' ? thb * calcRates.thbToJpy : cur === 'MMK' ? thb * calcRates.thbToMmk : thb;
   const totalThb = toThb(totalEntry, priceCurrency);
   const totalPay = priceCurrency === payCurrency ? totalEntry : Math.round(fromThb(totalThb, payCurrency));
-  // Japan quotations get the SochicGifts platform fee, worked out from the yen total.
-  const totalJpy = priceCurrency === 'JPY' ? totalEntry : calcRates ? Math.round(totalThb * calcRates.thbToJpy) : null;
-  const platformFee = feePlace === 'Japan' && totalJpy !== null ? platformFeeJpy(totalJpy) : null;
 
   const handleSubmit = async () => {
     if (!customerName.trim()) {
@@ -350,7 +345,6 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
           </div>
           <p className="stat-sub">
             Revenue {fmt(lastQuotation.revenue_thb)} THB
-            {lastQuotation.platform_fee_jpy !== null && ` · Platform fee ${fmt(lastQuotation.platform_fee_jpy)} Yen`}
             , for you only, never shown to the customer.
           </p>
           <div className="order-form-actions">
@@ -504,12 +498,6 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
                 {payCurrency === priceCurrency ? 'Same as the total' : ready ? `≈ ${money(totalPay, payCurrency)}` : 'Set rates in Settings'}
               </div>
             </div>
-            {feePlace === 'Japan' && (
-              <div className="order-field">
-                <label>Platform fee (auto)</label>
-                <div className="order-profit">{platformFee === null ? 'Set rates in Settings' : `${fmt(platformFee)} Yen`}</div>
-              </div>
-            )}
           </div>
 
           {error && <p className="error-text">{error}</p>}
@@ -607,9 +595,6 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
                                 </div>
                                 <div><dt>In MMK</dt><dd className="items-price-cell">{q.total_mmk === null ? '—' : `${fmt(q.total_mmk)} MMK`}</dd></div>
                                 <div><dt>In Yen</dt><dd className="items-price-cell">{q.total_jpy === null ? '—' : `${fmt(q.total_jpy)} Yen`}</dd></div>
-                                {q.platform_fee_jpy !== null && (
-                                  <div><dt>Platform fee</dt><dd className="items-price-cell">{fmt(q.platform_fee_jpy)} Yen</dd></div>
-                                )}
                                 <div><dt>Original cost</dt><dd className="items-price-cell">{fmt(q.original_thb)} THB</dd></div>
                                 <div>
                                   <dt>Revenue</dt>

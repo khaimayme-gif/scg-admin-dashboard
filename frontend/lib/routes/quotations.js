@@ -1,7 +1,6 @@
 const { requireAuth } = require('../auth');
 const { pool, ensureSchema } = require('../db');
 const { scopeOf } = require('../auth');
-const { platformFeeJpy } = require('../platform-fee');
 
 const CHANNELS = ['tiktok', 'facebook'];
 const PLACES = ['Thailand', 'Japan', 'Myanmar'];
@@ -66,11 +65,9 @@ const priceQuote = ({ items, payCurrency, orderPlace }, { thbToJpy, thbToMmk }) 
   const revenueThb = totalThb - originalThb;
   const totalMmk = thbToMmk ? Math.round(totalThb * thbToMmk) : null;
   const totalJpy = priceCurrency === 'JPY' ? totalEntry : thbToJpy ? Math.round(totalThb * thbToJpy) : null;
-  // Japan quotations carry the SochicGifts platform fee, worked out from the yen total.
-  const platformFee = orderPlace === 'Japan' && totalJpy !== null ? platformFeeJpy(totalJpy) : null;
 
   return {
-    values: { cleanItems, priceCurrency, totalThb, originalThb, revenueThb, totalMmk, totalJpy, platformFee, totalPay, thbToJpy, thbToMmk },
+    values: { cleanItems, priceCurrency, totalThb, originalThb, revenueThb, totalMmk, totalJpy, totalPay, thbToJpy, thbToMmk },
   };
 };
 
@@ -97,7 +94,7 @@ module.exports = async (req, res, [first, second]) => {
   if (!first && req.method === 'GET') {
     const result = await pool.query(
       `SELECT q.id, q.quote_no, q.customer_name, q.channel, to_char(q.quote_date, 'YYYY-MM-DD') AS quote_date,
-              q.order_place, q.items_json, q.total_thb, q.original_thb, q.revenue_thb, q.total_mmk, q.total_jpy, q.platform_fee_jpy,
+              q.order_place, q.items_json, q.total_thb, q.original_thb, q.revenue_thb, q.total_mmk, q.total_jpy,
               q.price_currency, q.pay_currency, q.total_pay, q.rate_thb_to_jpy, q.rate_thb_to_mmk,
               o.id AS order_id, o.order_no
        FROM quotations q
@@ -122,7 +119,7 @@ module.exports = async (req, res, [first, second]) => {
       { thbToJpy: s.rate_thb_to_jpy || null, thbToMmk: s.rate_thb_to_mmk || null }
     );
     if (priced.error) return res.status(400).json({ error: priced.error });
-    const { cleanItems, priceCurrency, totalThb, originalThb, revenueThb, totalMmk, totalJpy, platformFee, totalPay, thbToJpy, thbToMmk } = priced.values;
+    const { cleanItems, priceCurrency, totalThb, originalThb, revenueThb, totalMmk, totalJpy, totalPay, thbToJpy, thbToMmk } = priced.values;
 
     const client = await pool.connect();
     let row;
@@ -131,11 +128,11 @@ module.exports = async (req, res, [first, second]) => {
       const quoteNo = await nextQuoteNo(client);
       const result = await client.query(
         `INSERT INTO quotations (quote_no, customer_name, channel, quote_date, order_place, items_json,
-                                 total_thb, original_thb, revenue_thb, total_mmk, total_jpy, platform_fee_jpy,
+                                 total_thb, original_thb, revenue_thb, total_mmk, total_jpy,
                                  price_currency, pay_currency, total_pay, rate_thb_to_jpy, rate_thb_to_mmk)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
          RETURNING id, quote_no, customer_name, channel, to_char(quote_date, 'YYYY-MM-DD') AS quote_date, order_place,
-                   items_json, total_thb, original_thb, revenue_thb, total_mmk, total_jpy, platform_fee_jpy,
+                   items_json, total_thb, original_thb, revenue_thb, total_mmk, total_jpy,
                    price_currency, pay_currency, total_pay, rate_thb_to_jpy, rate_thb_to_mmk,
                    NULL::integer AS order_id, NULL::text AS order_no`,
         [
@@ -150,7 +147,6 @@ module.exports = async (req, res, [first, second]) => {
           revenueThb,
           totalMmk,
           totalJpy,
-          platformFee,
           priceCurrency,
           payCurrency,
           totalPay,
@@ -198,15 +194,15 @@ module.exports = async (req, res, [first, second]) => {
 
     const result = await pool.query(
       `UPDATE quotations SET customer_name = $1, channel = $2, quote_date = COALESCE($3::date, quote_date), order_place = $4, items_json = $5,
-              total_thb = $6, original_thb = $7, revenue_thb = $8, total_mmk = $9, total_jpy = $10, platform_fee_jpy = $11,
-              price_currency = $12, pay_currency = $13, total_pay = $14, rate_thb_to_jpy = $15, rate_thb_to_mmk = $16
-       WHERE id = $17
+              total_thb = $6, original_thb = $7, revenue_thb = $8, total_mmk = $9, total_jpy = $10,
+              price_currency = $11, pay_currency = $12, total_pay = $13, rate_thb_to_jpy = $14, rate_thb_to_mmk = $15
+       WHERE id = $16
        RETURNING id, quote_no, customer_name, channel, to_char(quote_date, 'YYYY-MM-DD') AS quote_date, order_place,
-                 items_json, total_thb, original_thb, revenue_thb, total_mmk, total_jpy, platform_fee_jpy,
+                 items_json, total_thb, original_thb, revenue_thb, total_mmk, total_jpy,
                  price_currency, pay_currency, total_pay, rate_thb_to_jpy, rate_thb_to_mmk`,
       [
         customerName, channel, body.quoteDate || null, orderPlace, JSON.stringify(v.cleanItems),
-        v.totalThb, v.originalThb, v.revenueThb, v.totalMmk, v.totalJpy, v.platformFee,
+        v.totalThb, v.originalThb, v.revenueThb, v.totalMmk, v.totalJpy,
         v.priceCurrency, payCurrency, v.totalPay, v.thbToJpy, v.thbToMmk, body.id,
       ]
     );
