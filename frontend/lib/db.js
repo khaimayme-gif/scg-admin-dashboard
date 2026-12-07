@@ -423,6 +423,8 @@ function ensureSchema() {
     // Money moves THB <-> MMK <-> JPY (no direct THB/JPY account), so the typed rates are
     // THB->MMK and JPY->MMK; rate_thb_to_jpy is worked out from them when Settings is saved.
     .then(() => pool.query(`ALTER TABLE settings ADD COLUMN IF NOT EXISTS rate_jpy_to_mmk REAL`))
+    // THB selling rate: what a baht costs in kyat when a customer pays in baht for a yen order.
+    .then(() => pool.query(`ALTER TABLE settings ADD COLUMN IF NOT EXISTS rate_thb_sell_mmk REAL`))
     // Chit Chit was removed: drop its chat table.
     .then(() => pool.query(`DROP TABLE IF EXISTS chat_messages`))
     // User accounts. Roles: superadmin, thai, japan.
