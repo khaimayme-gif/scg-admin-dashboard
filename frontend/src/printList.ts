@@ -53,6 +53,8 @@ const prettyDate = (s: string) => {
   const d = parse(s);
   return `${DAY[d.getDay()]} ${d.getDate()} ${MONTH[d.getMonth()]}`;
 };
+const countryTag = (c: string) => (c.toLowerCase().includes('jap') ? 'JP' : c.toLowerCase().includes('thai') ? 'TH' : c.slice(0, 2).toUpperCase());
+
 // Breaks text into lines that fit the width. Word breaks come from Intl.Segmenter, so Thai and
 // Myanmar text (which has no spaces) wraps at word boundaries too.
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
@@ -121,6 +123,11 @@ function drawCard(ctx: CanvasRenderingContext2D, o: PrintOrder, x: number, y: nu
   ctx.fillStyle = INK;
   ctx.font = `700 64px ${FONT}`;
   ctx.fillText(prettyDate(o.deliveryDate), left, top);
+  // Country in the top right corner, e.g. (TH) or (JP).
+  ctx.textAlign = 'right';
+  ctx.font = `700 44px ${FONT}`;
+  ctx.fillText(`(${countryTag(o.country)})`, left + width, top + 10);
+  ctx.textAlign = 'left';
   top += 76;
 
   ctx.font = `600 22px ${FONT}`;
