@@ -7,7 +7,7 @@ export type Role = 'superadmin' | 'thai' | 'japan';
 export const ROLE_PAGES: Record<Role, string[]> = {
   superadmin: ['dashboard', 'board', 'calendar', 'quotation', 'items-thailand', 'items-japan', 'qr', 'lovenotes', 'orders', 'feedback', 'qrnotes', 'siterequests', 'websites', 'templates', 'expenses', 'settings'],
   thai: ['dashboard', 'board', 'calendar', 'orders', 'quotation', 'items-thailand', 'qr', 'lovenotes', 'qrnotes', 'siterequests', 'websites', 'feedback'],
-  japan: ['dashboard', 'board', 'calendar', 'orders', 'quotation', 'items-japan', 'qr', 'lovenotes', 'qrnotes', 'siterequests', 'websites', 'feedback'],
+  japan: ['dashboard', 'board', 'calendar', 'orders', 'quotation', 'items-japan', 'qr', 'lovenotes', 'qrnotes', 'siterequests', 'websites', 'feedback', 'settings'],
 };
 
 export const ROLE_HOME: Record<Role, string> = { superadmin: 'dashboard', thai: 'dashboard', japan: 'dashboard' };
