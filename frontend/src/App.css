@@ -1453,3 +1453,5 @@ body {
 .quote-converted { display: block; margin-top: 3px; font-family: var(--num); font-size: 22px; font-weight: 700; color: var(--pink); white-space: nowrap; }
 .quote-total .quote-converted { display: inline-block; font-size: 32px; }
 .order-profit.order-converted { font-size: 34px; line-height: 1.2; font-weight: 700; color: var(--pink); }
+
+.rate-note { color: var(--muted); font-size: 12px; margin-left: 8px; white-space: nowrap; }
