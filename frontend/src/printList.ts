@@ -4,6 +4,8 @@ import '@fontsource/inter/700.css';
 import '@fontsource/noto-sans-thai/400.css';
 import '@fontsource/noto-sans-thai/600.css';
 import '@fontsource/noto-sans-thai/700.css';
+import '@fontsource/noto-sans-jp/400.css';
+import '@fontsource/noto-sans-jp/700.css';
 
 // The "upcoming orders" printout for the feltboard: one cut-out card per order, six to an A4 page,
 // black and white. Each card carries the delivery date, the sender and recipient details in Thai
@@ -22,7 +24,7 @@ export interface PrintOrder {
   items: { name: string; quantity: number; details: string }[];
 }
 
-const FONT = "'Inter', 'Noto Sans Thai', 'Noto Sans Myanmar', 'Myanmar Sangam MN', 'Thonburi', sans-serif";
+const FONT = "'Inter', 'Noto Sans Thai', 'Noto Sans JP', 'Noto Sans Myanmar', 'Myanmar Sangam MN', 'Thonburi', sans-serif";
 
 const DPI = 200;
 const MM = DPI / 25.4;
@@ -78,27 +80,37 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
 
 interface Block { text: string; size: number; weight: number; color: string; gapBefore: number; indent?: number; rule?: boolean }
 
-// The sender never changes: it is always the shop.
-const SENDER_NAME = 'โซ ชิค กิฟต์ส ประเทศไทย';
-const SENDER_PHONE = '0834412608';
+// The sender never changes: it is always the shop. Thai orders are written in Thai (for the Kerry
+// Express counter); Japan orders are written in Japanese.
+const LABELS = {
+  th: {
+    senderName: 'ชื่อผู้ส่ง', senderPhone: 'เบอร์โทรผู้ส่ง', name: 'ชื่อผู้รับ', address: 'ที่อยู่ผู้รับ', phone: 'เบอร์โทรผู้รับ', items: 'Items',
+    sender: 'โซ ชิค กิฟต์ส ประเทศไทย', phoneNo: '0834412608',
+  },
+  jp: {
+    senderName: '送り主のお名前', senderPhone: '送り主の電話番号', name: 'お届け先のお名前', address: 'お届け先のご住所', phone: 'お届け先の電話番号', items: 'ご注文の品',
+    sender: 'ソシック ギフツ ジャパン', phoneNo: '',
+  },
+};
 
 // Delivery charges are not items in the parcel, so they never go on the card.
-const isDeliveryFee = (name: string) => /deliver|shipping|ค่าส่ง|ค่าจัดส่ง/i.test(name);
+const isDeliveryFee = (name: string) => /deliver|shipping|ค่าส่ง|ค่าจัดส่ง|送料|配送料/i.test(name);
 
 function blocksFor(o: PrintOrder): Block[] {
   const b: Block[] = [];
+  const t = LABELS[countryTag(o.country) === 'JP' ? 'jp' : 'th'];
   const field = (label: string, value: string, first = false) => {
     b.push({ text: label, size: 25, weight: 600, color: SOFT, gapBefore: first ? 0 : 14 });
     b.push({ text: value || '—', size: 35, weight: 700, color: INK, gapBefore: 2 });
   };
-  field('ชื่อผู้ส่ง', SENDER_NAME, true);
-  field('เบอร์โทรผู้ส่ง', SENDER_PHONE);
+  field(t.senderName, t.sender, true);
+  if (t.phoneNo) field(t.senderPhone, t.phoneNo);
   b.push({ text: '', size: 0, weight: 400, color: INK, gapBefore: 14, rule: true });
-  field('ชื่อผู้รับ', o.recipient || o.customer, true);
-  field('ที่อยู่ผู้รับ', o.address);
-  field('เบอร์โทรผู้รับ', o.phone);
+  field(t.name, o.recipient || o.customer, true);
+  field(t.address, o.address);
+  field(t.phone, o.phone);
   b.push({ text: '', size: 0, weight: 400, color: INK, gapBefore: 14, rule: true });
-  b.push({ text: 'Items', size: 25, weight: 600, color: SOFT, gapBefore: 0 });
+  b.push({ text: t.items, size: 25, weight: 600, color: SOFT, gapBefore: 0 });
   for (const it of o.items.filter((i) => !isDeliveryFee(i.name))) {
     b.push({ text: `${it.quantity}x ${it.name}`, size: 33, weight: 600, color: INK, gapBefore: 6 });
   }
@@ -278,6 +290,8 @@ export async function renderUpcomingOrdersPdf(orders: PrintOrder[], heading = 'S
     document.fonts.load(`400 25px ${FONT}`),
     document.fonts.load(`700 28px 'Noto Sans Thai'`),
     document.fonts.load(`600 21px 'Noto Sans Thai'`),
+    document.fonts.load(`700 28px 'Noto Sans JP'`),
+    document.fonts.load(`600 21px 'Noto Sans JP'`),
   ]);
   const today = new Date();
   const pageCount = Math.ceil(orders.length / CARDS_PER_PAGE);
