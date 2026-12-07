@@ -3,9 +3,8 @@ import { apiFetch, jsonBody } from './api';
 import UsersSection from './UsersSection';
 
 export default function Settings() {
-  const [rateThbToJpy, setRateThbToJpy] = useState('');
   const [rateThbToMmk, setRateThbToMmk] = useState('');
-  const [rateMmkToJpy, setRateMmkToJpy] = useState('');
+  const [rateJpyToMmk, setRateJpyToMmk] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'saving' | 'saved' | 'error'>('loading');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -13,9 +12,8 @@ export default function Settings() {
     apiFetch('/settings')
       .then((res) => res.json())
       .then((data) => {
-        if (data.rateThbToJpy !== null) setRateThbToJpy(String(data.rateThbToJpy));
         if (data.rateThbToMmk !== null) setRateThbToMmk(String(data.rateThbToMmk));
-        if (data.rateMmkToJpy !== null) setRateMmkToJpy(String(data.rateMmkToJpy));
+        if (data.rateJpyToMmk !== null) setRateJpyToMmk(String(data.rateJpyToMmk));
         setStatus('idle');
       })
       .catch(() => {
@@ -24,14 +22,15 @@ export default function Settings() {
       });
   }, []);
 
+  const thbToJpy = Number(rateJpyToMmk) > 0 ? Number(rateThbToMmk) / Number(rateJpyToMmk) : 0;
+
   const handleSave = async () => {
     setStatus('saving');
     setErrorMsg('');
     try {
       const res = await apiFetch('/settings/save', jsonBody({
-        rateThbToJpy: Number(rateThbToJpy) || 0,
         rateThbToMmk: Number(rateThbToMmk) || 0,
-        rateMmkToJpy: Number(rateMmkToJpy) || 0,
+        rateJpyToMmk: Number(rateJpyToMmk) || 0,
       }));
       if (!res.ok) throw new Error();
       setStatus('saved');
@@ -53,23 +52,6 @@ export default function Settings() {
         <h2 className="panel-label">Exchange rates</h2>
 
         <div className="delivery-row">
-          <label htmlFor="rate-thb-jpy">1 THB =</label>
-          <div className="item-input-cost-wrap">
-            <input
-              id="rate-thb-jpy"
-              type="number"
-              step="0.01"
-              placeholder="0"
-              value={rateThbToJpy}
-              onChange={(e) => setRateThbToJpy(e.target.value)}
-              className="item-input item-input-cost"
-              min="0"
-            />
-            <span className="currency-prefix">JPY</span>
-          </div>
-        </div>
-
-        <div className="delivery-row">
           <label htmlFor="rate-thb-mmk">1 THB =</label>
           <div className="item-input-cost-wrap">
             <input
@@ -87,21 +69,28 @@ export default function Settings() {
         </div>
 
         <div className="delivery-row">
-          <label htmlFor="rate-mmk-jpy">1 MMK =</label>
+          <label htmlFor="rate-jpy-mmk">1 JPY =</label>
           <div className="item-input-cost-wrap">
             <input
-              id="rate-mmk-jpy"
+              id="rate-jpy-mmk"
               type="number"
               step="0.01"
               placeholder="0"
-              value={rateMmkToJpy}
-              onChange={(e) => setRateMmkToJpy(e.target.value)}
+              value={rateJpyToMmk}
+              onChange={(e) => setRateJpyToMmk(e.target.value)}
               className="item-input item-input-cost"
               min="0"
             />
-            <span className="currency-prefix">JPY</span>
+            <span className="currency-prefix">MMK</span>
           </div>
         </div>
+
+        {thbToJpy > 0 && (
+          <p className="stat-sub" style={{ margin: '4px 0 14px' }}>
+            Yen and baht are converted through kyat (JPY → MMK → THB), so
+            1 THB = {thbToJpy.toFixed(4)} JPY, or 1 JPY = {(1 / thbToJpy).toFixed(4)} THB.
+          </p>
+        )}
 
         <button
           className="calculate-btn"
