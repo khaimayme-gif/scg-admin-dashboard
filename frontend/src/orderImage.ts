@@ -3,7 +3,16 @@ import '@fontsource/inter/400-italic.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/700.css';
+import '@fontsource/noto-sans-thai/400.css';
+import '@fontsource/noto-sans-thai/500.css';
+import '@fontsource/noto-sans-thai/600.css';
+import '@fontsource/noto-sans-thai/700.css';
+import '@fontsource/noto-sans-myanmar/400.css';
+import '@fontsource/noto-sans-myanmar/500.css';
+import '@fontsource/noto-sans-myanmar/600.css';
+import '@fontsource/noto-sans-myanmar/700.css';
 import bowUrl from './assets/quotation-bow.png';
+import { fillMoneyRight, measureMoney } from './baht';
 
 // Draws the "Order Confirmation" card as a PNG, matching the Canva template.
 // Only customer-facing information goes in: who, where, when, what, and selling prices.
@@ -78,14 +87,17 @@ const loadImage = (src: string) =>
     img.src = src;
   });
 
-const loadFonts = () =>
-  Promise.all([
-    document.fonts.load(`700 66px ${FONT}`),
-    document.fonts.load(`600 27px ${FONT}`),
-    document.fonts.load(`500 ${ITEM_SIZE}px ${FONT}`),
-    document.fonts.load(`400 28px ${FONT}`),
-    document.fonts.load(`italic 400 28px ${FONT}`),
-  ]);
+// Loads the fonts for every character that will be drawn. Thai and Myanmar text needs its own font
+// fetched first; if it is not ready, phones measure it as nothing and the lines overflow the card.
+const loadFonts = (data: OrderImageData) => {
+  const everything = [data.customer, data.recipient, data.recipientPhone, data.deliveryAddress, data.deliveryNote, data.paymentLabel,
+    ...data.items.flatMap((i) => [i.name, i.details])].join(' ');
+  return Promise.all(
+    [`700 66px ${FONT}`, `600 27px ${FONT}`, `500 ${ITEM_SIZE}px ${FONT}`, `400 28px ${FONT}`, `700 ${ROW_SIZE}px ${FONT}`, `400 ${DETAIL_SIZE}px ${FONT}`]
+      .map((f) => document.fonts.load(f, everything))
+      .concat(document.fonts.load(`italic 400 28px ${FONT}`))
+  );
+};
 
 // Greedy word wrap using the context's current font. A single word wider than maxW is split
 // by character, so a long unbroken address or Thai text (no spaces) still fits.
@@ -121,8 +133,12 @@ type Draw = (ctx: CanvasRenderingContext2D, paint: boolean) => number;
 const layout = (data: OrderImageData, bow: HTMLImageElement): Draw => (ctx, paint) => {
   const text = (s: string, x: number, y: number, align: CanvasTextAlign, font: string) => {
     if (!paint) return;
-    ctx.textAlign = align;
     ctx.font = font;
+    if (align === 'right' && s.endsWith('฿')) {
+      fillMoneyRight(ctx, s, x, y);
+      return;
+    }
+    ctx.textAlign = align;
     ctx.fillText(s, x, y);
   };
 
@@ -195,7 +211,7 @@ const layout = (data: OrderImageData, bow: HTMLImageElement): Draw => (ctx, pain
     const name = `${no} · ${item.name}${item.quantity > 1 ? ` × ${item.quantity}` : ''}`;
 
     ctx.font = itemFont;
-    const priceW = ctx.measureText(price).width;
+    const priceW = measureMoney(ctx, price);
     const nameLines = wrap(ctx, name, TEXT_R - TEXT_L - priceW - 40);
     nameLines.forEach((line, i) => text(line, TEXT_L, y + i * (ITEM_SIZE + 8), 'left', itemFont));
     text(price, TEXT_R, y, 'right', itemFont);
@@ -273,7 +289,7 @@ const layout = (data: OrderImageData, bow: HTMLImageElement): Draw => (ctx, pain
 };
 
 export async function renderOrderPng(data: OrderImageData): Promise<Blob> {
-  const [bow] = await Promise.all([loadImage(bowUrl), loadFonts()]);
+  const [bow] = await Promise.all([loadImage(bowUrl), loadFonts(data)]);
   const draw = layout(data, bow);
 
   // Pass 1: measure how tall the content is.
