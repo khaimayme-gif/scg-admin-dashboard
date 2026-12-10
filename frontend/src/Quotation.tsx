@@ -361,6 +361,7 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
               </button>
             )}
             <button className="add-item-btn" onClick={() => startEdit(lastQuotation)}>Edit</button>
+            <button className="order-edit-btn danger-link" onClick={() => handleDelete(lastQuotation)}>Delete</button>
           </div>
         </div>
       )}
