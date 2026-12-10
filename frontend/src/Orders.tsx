@@ -1075,7 +1075,12 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
                                     <ul>
                                       {o.items.map((it, i) => (
                                         <li key={i}>
-                                          <span>{it.quantity > 1 ? `${it.quantity}× ` : ''}{it.name}</span>
+                                          <div className="detail-item-row">
+                                            <span>{it.quantity > 1 ? `${it.quantity}× ` : ''}{it.name}</span>
+                                            <span className="detail-item-price">
+                                              {(it.sellingPrice ?? 0) > 0 ? `${fmt((it.sellingPrice ?? 0) * (it.quantity || 1))} ${o.currency}` : 'Free'}
+                                            </span>
+                                          </div>
                                           {it.details && <small>{it.details}</small>}
                                         </li>
                                       ))}
