@@ -437,20 +437,19 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
     });
   };
 
-  // Love Note: a handwritten note, always complimentary to the customer; 10 THB is what it
+  // Love Letter: a handwritten note, always complimentary to the customer; 10 THB is what it
   // costs us to include, which still rolls into the order's cost and revenue.
-  const addLoveNote = () => {
+  const addLoveLetter = () => {
     setForm((prev) => {
-      const items = [...prev.items, { name: 'Love Note', quantity: '1', price: '10', sellingPrice: '0', details: '' }];
+      const items = [...prev.items, { name: 'Love Letter', quantity: '1', price: '10', sellingPrice: '0', details: '' }];
       return { ...prev, items, sellingPrice: String(sellingSumOf(items)) };
     });
   };
 
-  // QR Love Note: a digital note behind a QR code. Price varies by what's involved, so cost and
-  // selling start blank; rename the line itself to note which template/design was used.
-  const addQrLoveNote = () => {
+  // Delivery fees: a line for what the customer pays to have it delivered. The amounts are typed in.
+  const addDeliveryFees = () => {
     setForm((prev) => {
-      const items = [...prev.items, { name: 'QR Love Note', quantity: '1', price: '', sellingPrice: '', details: '' }];
+      const items = [...prev.items, { name: 'Delivery fees', quantity: '1', price: '', sellingPrice: '', details: '' }];
       return { ...prev, items, sellingPrice: String(sellingSumOf(items)) };
     });
   };
@@ -902,8 +901,8 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
             </div>
             <div className="order-form-actions">
               <button className="add-item-btn" onClick={addItemLine}>+ Add item</button>
-              <button className="add-item-btn" onClick={addLoveNote}>+ Add Love Note</button>
-              <button className="add-item-btn" onClick={addQrLoveNote}>+ QR Love Note</button>
+              <button className="add-item-btn" onClick={addLoveLetter}>+ Add Love Letter</button>
+              <button className="add-item-btn" onClick={addDeliveryFees}>+ Add Delivery fees</button>
             </div>
 
             <h3 className="order-subheading">Money</h3>
