@@ -1024,8 +1024,10 @@ body {
 .detail-grid dt, .detail-label { font-size: 11px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; display: block; }
 .detail-grid dd { margin: 0; font-size: 14px; }
 .detail-grid .detail-wide { grid-column: 1 / -1; }
-.detail-items ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.detail-items ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; max-width: 460px; }
 .detail-items li { display: flex; flex-direction: column; font-size: 14px; }
+.detail-item-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.detail-item-price { font-family: var(--num); white-space: nowrap; }
 .detail-items li small { color: var(--muted); font-size: 12px; white-space: pre-line; }
 .detail-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .detail-actions .save-btn { width: auto; margin: 0; padding: 10px 22px; }
