@@ -3,6 +3,12 @@ import '@fontsource/inter/400-italic.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/700.css';
+// Inter has no baht sign, so the card carries a Thai font that does. Without it phones fall back to a
+// system font whose width the canvas mis-measures, and the right-aligned prices drift out of line.
+import '@fontsource/noto-sans-thai/400.css';
+import '@fontsource/noto-sans-thai/500.css';
+import '@fontsource/noto-sans-thai/600.css';
+import '@fontsource/noto-sans-thai/700.css';
 import bowUrl from './assets/quotation-bow.png';
 
 // Draws the "Price Quotation" card as a PNG, matching the Canva template.
@@ -18,7 +24,7 @@ export interface QuotationImageData {
   equivalent?: { currency: 'THB' | 'JPY' | 'MMK'; amount: number } | null;
 }
 
-const FONT = "'Inter', 'Noto Sans Myanmar', sans-serif";
+const FONT = "'Inter', 'Noto Sans Thai', 'Noto Sans Myanmar', sans-serif";
 
 const GRAY = '#5b5c62';
 const PINK = '#da7282';
@@ -62,6 +68,12 @@ const loadFonts = () =>
     document.fonts.load(`500 38px ${FONT}`),
     document.fonts.load(`400 38px ${FONT}`),
     document.fonts.load(`italic 400 38px ${FONT}`),
+    // The baht sign comes from the Thai font; ask for that exact character so the browser fetches it
+    // before anything is measured or drawn.
+    document.fonts.load(`500 38px ${FONT}`, '฿'),
+    document.fonts.load(`500 36px ${FONT}`, '฿'),
+    document.fonts.load(`700 38px ${FONT}`, '฿'),
+    document.fonts.load(`600 38px ${FONT}`, '฿'),
   ]);
 
 // Shrinks a font size until the text fits the given width.
