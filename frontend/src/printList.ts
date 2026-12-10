@@ -12,6 +12,8 @@ import '@fontsource/noto-sans-jp/700.css';
 // (so it can be shown at the Kerry Express counter) and the items. Cards are drawn on a canvas (so Thai and Myanmar text comes out right) and the
 // pages are packed into a PDF.
 
+import { measure } from './textWidth';
+
 export interface PrintOrder {
   orderNo: string;
   deliveryDate: string; // YYYY-MM-DD
@@ -66,7 +68,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
     let line = '';
     for (const { segment } of seg.segment(para)) {
       const next = line + segment;
-      if (line && ctx.measureText(next).width > maxW) {
+      if (line && measure(ctx, next) > maxW) {
         out.push(line.trimEnd());
         line = segment.trimStart();
       } else {
