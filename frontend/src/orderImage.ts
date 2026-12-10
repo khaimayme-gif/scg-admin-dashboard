@@ -13,6 +13,7 @@ import '@fontsource/noto-sans-myanmar/600.css';
 import '@fontsource/noto-sans-myanmar/700.css';
 import bowUrl from './assets/quotation-bow.png';
 import { fillMoneyRight, measureMoney } from './baht';
+import { measure, fillAligned } from './textWidth';
 
 // Draws the "Order Confirmation" card as a PNG, matching the Canva template.
 // Only customer-facing information goes in: who, where, when, what, and selling prices.
@@ -102,7 +103,7 @@ const loadFonts = (data: OrderImageData) => {
 // Greedy word wrap using the context's current font. A single word wider than maxW is split
 // by character, so a long unbroken address or Thai text (no spaces) still fits.
 const wrap = (ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] => {
-  const fits = (t: string) => ctx.measureText(t).width <= maxW;
+  const fits = (t: string) => measure(ctx, t) <= maxW;
   const lines: string[] = [];
   for (const paragraph of text.split('\n')) {
     let line = '';
@@ -138,8 +139,7 @@ const layout = (data: OrderImageData, bow: HTMLImageElement): Draw => (ctx, pain
       fillMoneyRight(ctx, s, x, y);
       return;
     }
-    ctx.textAlign = align;
-    ctx.fillText(s, x, y);
+    fillAligned(ctx, s, x, y, align);
   };
 
   if (paint) {
@@ -180,7 +180,7 @@ const layout = (data: OrderImageData, bow: HTMLImageElement): Draw => (ctx, pain
   ];
   ctx.font = rowFont;
   for (const [label, value] of rows) {
-    const labelW = ctx.measureText(label).width;
+    const labelW = measure(ctx, label);
     ctx.font = rowFontStrong;
     const lines = wrap(ctx, value || '—', TEXT_R - TEXT_L - labelW - 40);
     text(label, TEXT_L, y, 'left', rowFont);
@@ -242,7 +242,7 @@ const layout = (data: OrderImageData, bow: HTMLImageElement): Draw => (ctx, pain
   if (paint) {
     const pill = PILL[data.paymentTone];
     ctx.font = `500 25px ${FONT}`;
-    const pw = ctx.measureText(data.paymentLabel).width + 28;
+    const pw = measure(ctx, data.paymentLabel) + 28;
     ctx.fillStyle = pill.bg;
     ctx.beginPath();
     ctx.roundRect(TEXT_R - pw + 6, y - 28, pw, 38, 10);
