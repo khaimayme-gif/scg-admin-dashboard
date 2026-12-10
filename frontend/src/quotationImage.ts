@@ -48,6 +48,31 @@ const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const withCurrency = (n: number, currency: QuotationImageData['currency']) =>
   currency === 'THB' ? `${fmt(n)} ฿` : currency === 'JPY' ? `${fmt(n)} ¥` : `${fmt(n)} MMK`;
 
+// The baht sign is drawn by hand (a capital B with a bar through it) instead of as a character.
+// Phones have no baht sign in the card's font and measure the substitute one wrongly, which pushed
+// every right-aligned price out of line; the letter B and the digits are in the font, so they
+// measure the same everywhere.
+const sizeOf = (ctx: CanvasRenderingContext2D) => Number(/([\d.]+)px/.exec(ctx.font)?.[1] ?? 40);
+const measureMoney = (ctx: CanvasRenderingContext2D, text: string) => ctx.measureText(text.replace('฿', 'B')).width;
+const fillMoneyRight = (ctx: CanvasRenderingContext2D, text: string, xRight: number, y: number) => {
+  if (!text.endsWith('฿')) {
+    ctx.textAlign = 'right';
+    ctx.fillText(text, xRight, y);
+    return;
+  }
+  const size = sizeOf(ctx);
+  const bw = ctx.measureText('B').width;
+  const gap = ctx.measureText(' ').width;
+  const x0 = xRight - bw;
+  ctx.textAlign = 'right';
+  ctx.fillText(text.slice(0, -1).trimEnd(), x0 - gap, y);
+  ctx.textAlign = 'left';
+  ctx.fillText('B', x0, y);
+  const bar = Math.max(2, size * 0.075);
+  ctx.fillRect(x0 + bw / 2 - bar / 2, y - size * 0.727 - size * 0.14, bar, size * 0.727 + size * 0.28);
+  ctx.textAlign = 'right';
+};
+
 const formatDate = (iso: string) => {
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;
@@ -170,7 +195,7 @@ export async function renderQuotationPng(data: QuotationImageData): Promise<Blob
     ctx.textAlign = 'left';
     const priceFont = (s: number) => `500 ${s}px ${FONT}`;
     ctx.font = priceFont(ROW_SIZE);
-    const priceW = ctx.measureText(row.price).width;
+    const priceW = measureMoney(ctx, row.price);
     const nameMax = TEXT_R - TEXT_L - priceW - 30;
     const nameSize = fitText(ctx, row.name, priceFont, ROW_SIZE, nameMax);
     ctx.font = `400 ${nameSize}px ${FONT}`;
@@ -178,7 +203,7 @@ export async function renderQuotationPng(data: QuotationImageData): Promise<Blob
 
     ctx.textAlign = 'right';
     ctx.font = row.free ? priceFont(36) : priceFont(ROW_SIZE);
-    ctx.fillText(row.price, TEXT_R, y);
+    fillMoneyRight(ctx, row.price, TEXT_R, y);
     y += ROW_PITCH;
   }
 
@@ -195,7 +220,7 @@ export async function renderQuotationPng(data: QuotationImageData): Promise<Blob
   ctx.textAlign = 'right';
   ctx.fillStyle = PINK;
   ctx.font = `700 ${ROW_SIZE}px ${FONT}`;
-  ctx.fillText(withCurrency(total, data.currency), TEXT_R, totalY);
+  fillMoneyRight(ctx, withCurrency(total, data.currency), TEXT_R, totalY);
 
   if (data.equivalent && hasEquivalent) {
     const cy = totalY + 74;
@@ -206,7 +231,7 @@ export async function renderQuotationPng(data: QuotationImageData): Promise<Blob
     ctx.textAlign = 'right';
     ctx.fillStyle = PINK;
     ctx.font = `700 54px ${FONT}`;
-    ctx.fillText(`≈ ${withCurrency(data.equivalent.amount, data.equivalent.currency)}`, TEXT_R, cy);
+    fillMoneyRight(ctx, `≈ ${withCurrency(data.equivalent.amount, data.equivalent.currency)}`, TEXT_R, cy);
   }
 
   // Footer.
