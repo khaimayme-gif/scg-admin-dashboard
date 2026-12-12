@@ -500,7 +500,8 @@ function ensureSchema() {
         created_at TIMESTAMPTZ DEFAULT NOW()
       )`)).then(() => pool.query(`
       CREATE INDEX IF NOT EXISTS assets_folder ON assets (folder_id)`)).then(() => pool.query(`
-      ALTER TABLE assets ADD COLUMN IF NOT EXISTS share_token TEXT`)).then(() => pool.query(`
+      ALTER TABLE assets ADD COLUMN IF NOT EXISTS share_token TEXT,
+        ADD COLUMN IF NOT EXISTS preview TEXT`)).then(() => pool.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS assets_share_token ON assets (share_token) WHERE share_token IS NOT NULL`)).then(() => pool.query(`
       CREATE TABLE IF NOT EXISTS customer_name_history (
         id SERIAL PRIMARY KEY,

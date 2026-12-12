@@ -3,7 +3,7 @@ import { apiFetch, apiJson, jsonBody } from './api';
 import { lockedCountryOf, useRole } from './role';
 
 interface Folder { id: number; name: string; visibility: string }
-interface FileItem { id: number; name: string; mime: string; size: number; visibility: string; created: string; share_token: string | null }
+interface FileItem { id: number; name: string; mime: string; size: number; visibility: string; created: string; share_token: string | null; has_preview: boolean }
 interface Listing { folder: Folder | null; path: { id: number; name: string }[]; folders: Folder[]; files: FileItem[] }
 
 const MAX_UPLOAD = 2_800_000; // bytes before the browser starts shrinking a picture
@@ -48,6 +48,39 @@ async function prepare(file: File): Promise<{ name: string; dataUrl: string } | 
     if (blob && blob.size <= MAX_UPLOAD) return { name: file.name.replace(/\.[^.]+$/, '') + '.jpg', dataUrl: await readDataUrl(blob) };
   }
   return { error: `${file.name}: could not shrink that picture enough.` };
+}
+
+// A small JPEG copy of a picture (about 250 KB at most), used for the preview picture when its
+// share link is pasted into a chat. Chat apps skip preview pictures that are too big.
+async function makePreview(source: Blob): Promise<string | null> {
+  const url = URL.createObjectURL(source);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('bad image'));
+      i.src = url;
+    });
+    for (const side of [1200, 900, 700]) {
+      const scale = Math.min(1, side / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      for (const q of [0.82, 0.7, 0.55]) {
+        const out = canvas.toDataURL('image/jpeg', q);
+        if (out.length <= 380_000) return out;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export default function Assets() {
@@ -108,7 +141,8 @@ export default function Assets() {
       const prepared = await prepare(file).catch(() => ({ error: `${file.name}: could not read the file.` }));
       if ('error' in prepared) { problems.push(prepared.error); continue; }
       try {
-        const res = await apiFetch('/assets/upload', jsonBody({ folderId, name: prepared.name, dataUrl: prepared.dataUrl, visibility: newVis }));
+        const previewUrl = file.type.startsWith('image/') ? await makePreview(file) : null;
+        const res = await apiFetch('/assets/upload', jsonBody({ folderId, name: prepared.name, dataUrl: prepared.dataUrl, visibility: newVis, previewUrl }));
         if (!res.ok) problems.push(`${file.name}: ${(await res.json().catch(() => ({}))).error || 'upload failed.'}`);
       } catch {
         problems.push(`${file.name}: upload failed.`);
@@ -134,7 +168,7 @@ export default function Assets() {
     if (await call(`/assets/delete/${kind}/${id}`, { method: 'DELETE' }, 'Could not delete.')) load(folderId);
   };
 
-  const linkFor = (token: string) => `${window.location.origin}/share/${token}`;
+  const linkFor = (token: string) => `${window.location.origin}/s/${token}`;
 
   const copy = async (text: string) => {
     try {
@@ -149,6 +183,12 @@ export default function Assets() {
   const share = async (f: FileItem, enabled: boolean) => {
     if (!enabled && !window.confirm(`Stop sharing "${f.name}"? The link will stop working.`)) return;
     try {
+      // Pictures uploaded before link previews existed get their small preview copy now.
+      if (enabled && f.mime.startsWith('image/') && !f.has_preview) {
+        const original = await apiFetch(`/assets/file/${f.id}`);
+        const dataUrl = original.ok ? await makePreview(await original.blob()) : null;
+        if (dataUrl) await apiFetch('/assets/preview', jsonBody({ id: f.id, dataUrl }));
+      }
       const res = await apiFetch('/assets/share', jsonBody({ id: f.id, enabled }));
       const body = await res.json().catch(() => ({}));
       if (!res.ok) { setError(body.error || 'Could not change sharing.'); return; }
