@@ -93,7 +93,8 @@ export default function Customers() {
   const [phoneDraft, setPhoneDraft] = useState('');
   const [addr1Draft, setAddr1Draft] = useState('');
   const [addr2Draft, setAddr2Draft] = useState('');
-  const [senderBdayDraft, setSenderBdayDraft] = useState('');
+  const [senderNameDraft, setSenderNameDraft] = useState('');
+  const [showAddr2, setShowAddr2] = useState(false);
   const [recipientBdayDraft, setRecipientBdayDraft] = useState('');
   const [mergeSender, setMergeSender] = useState('');
   const [mergeRecipient, setMergeRecipient] = useState('');
@@ -158,7 +159,8 @@ export default function Customers() {
     setPhoneDraft(p.phone);
     setAddr1Draft(p.address1);
     setAddr2Draft(p.address2);
-    setSenderBdayDraft(p.senderBirthday);
+    setSenderNameDraft(p.sender);
+    setShowAddr2(!!p.address2);
     setRecipientBdayDraft(p.recipientBirthday);
     setMergeSender('');
     setMergeRecipient('');
@@ -179,7 +181,7 @@ export default function Customers() {
   // Has anything in the Details row been edited? 'note' = the fields saved on the pair itself.
   const changed = (p: Pair, part: 'note' | 'all') =>
     noteDraft.trim() !== p.note || annivDraft !== p.anniversary || phoneDraft.trim() !== p.phone || addr1Draft.trim() !== p.address1 || addr2Draft.trim() !== p.address2 ||
-    (part === 'all' && (senderBdayDraft !== p.senderBirthday || recipientBdayDraft !== p.recipientBirthday || (!!p.recipientKey && nameDraft.trim() !== '' && nameDraft.trim() !== p.recipient)));
+    (part === 'all' && (senderNameDraft.trim() !== '' && senderNameDraft.trim() !== p.sender || recipientBdayDraft !== p.recipientBirthday || (!!p.recipientKey && nameDraft.trim() !== '' && nameDraft.trim() !== p.recipient)));
 
   const saveDetails = async (p: Pair) => {
     let ok = true;
@@ -189,17 +191,17 @@ export default function Customers() {
         phone: phoneDraft, address1: addr1Draft, address2: addr2Draft,
       }, 'Could not save.');
     }
-    if (ok && senderBdayDraft !== p.senderBirthday) {
-      ok = await post('/customers/birthday', { country: p.country, kind: 'sender', key: p.senderKey, birthday: senderBdayDraft || null }, 'Could not save the birthday.');
-    }
     if (ok && p.recipientKey && recipientBdayDraft !== p.recipientBirthday) {
       ok = await post('/customers/birthday', { country: p.country, kind: 'recipient', key: p.recipientKey, birthday: recipientBdayDraft || null }, 'Could not save the birthday.');
     }
     // Renaming goes last: it changes the person's key, and the things saved above follow it.
     if (ok && p.recipientKey && nameDraft.trim() && nameDraft.trim() !== p.recipient) {
       ok = await post('/customers/rename', { country: p.country, kind: 'recipient', fromKey: p.recipientKey, name: nameDraft }, 'Could not rename.');
-      if (ok) setOpenId(null);
     }
+    if (ok && senderNameDraft.trim() && senderNameDraft.trim() !== p.sender) {
+      ok = await post('/customers/rename', { country: p.country, kind: 'sender', fromKey: p.senderKey, name: senderNameDraft }, 'Could not rename.');
+    }
+    if (ok && (senderNameDraft.trim() !== p.sender || (p.recipientKey && nameDraft.trim() !== p.recipient))) setOpenId(null);
     if (ok) load();
   };
 
@@ -366,29 +368,54 @@ export default function Customers() {
                             <tr className="detail-row">
                               <td colSpan={5}>
                                 <div className="order-detail">
-                                  <dl className="detail-grid">
-                                    <div><dt>First order</dt><dd>{p.firstOrder}</dd></div>
-                                  </dl>
-                                  {p.recipientKey && (
-                                    <div className="order-form-grid">
-                                      <div className="order-field">
-                                        <label>Recipient name</label>
-                                        <input type="text" className="item-input" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} />
-                                      </div>
-                                      <div className="order-field">
-                                        <label>Recipient phone</label>
-                                        <input type="tel" className="item-input" value={phoneDraft} onChange={(e) => setPhoneDraft(e.target.value)} />
-                                      </div>
-                                      <div className="order-field order-field-wide">
-                                        <label>Address (1)</label>
-                                        <textarea className="item-input order-address-input" rows={3} value={addr1Draft} onChange={(e) => setAddr1Draft(e.target.value)} />
-                                      </div>
-                                      <div className="order-field order-field-wide">
-                                        <label>Address (2)</label>
-                                        <textarea className="item-input order-address-input" rows={3} placeholder="Another address for this recipient (optional)" value={addr2Draft} onChange={(e) => setAddr2Draft(e.target.value)} />
-                                      </div>
+                                  <div className="order-form-grid">
+                                    <div className="order-field">
+                                      <label>Sender name</label>
+                                      <input type="text" className="item-input" value={senderNameDraft} onChange={(e) => setSenderNameDraft(e.target.value)} />
                                     </div>
-                                  )}
+                                    <div className="order-field">
+                                      <label>Recipient name</label>
+                                      {p.recipientKey ? (
+                                        <input type="text" className="item-input" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} />
+                                      ) : (
+                                        <span className="cell-sub">No recipient on these orders</span>
+                                      )}
+                                    </div>
+                                    {p.recipientKey && (
+                                      <>
+                                        <div className="order-field">
+                                          <label>Recipient phone</label>
+                                          <input type="tel" className="item-input" value={phoneDraft} onChange={(e) => setPhoneDraft(e.target.value)} />
+                                        </div>
+                                        <div className="order-field">
+                                          <label>Recipient birthday</label>
+                                          <input type="date" className="item-input" value={recipientBdayDraft} onChange={(e) => setRecipientBdayDraft(e.target.value)} />
+                                        </div>
+                                        <div className="order-field">
+                                          <label>Recipient anniversary</label>
+                                          <input type="date" className="item-input" value={annivDraft} onChange={(e) => setAnnivDraft(e.target.value)} />
+                                        </div>
+                                        <div className="order-field order-field-wide">
+                                          <label>Recipient address (1)</label>
+                                          <textarea className="item-input order-address-input" rows={3} value={addr1Draft} onChange={(e) => setAddr1Draft(e.target.value)} />
+                                        </div>
+                                        {showAddr2 ? (
+                                          <div className="order-field order-field-wide">
+                                            <label>Recipient address (2)</label>
+                                            <textarea className="item-input order-address-input" rows={3} placeholder="Another address for this recipient" value={addr2Draft} onChange={(e) => setAddr2Draft(e.target.value)} />
+                                          </div>
+                                        ) : (
+                                          <div className="order-field">
+                                            <button type="button" className="add-item-btn" onClick={() => setShowAddr2(true)}>+ Add address (2)</button>
+                                          </div>
+                                        )}
+                                      </>
+                                    )}
+                                    <div className="order-field">
+                                      <label>Spent</label>
+                                      <div className="order-profit">{fmt(p.totalThb)} THB</div>
+                                    </div>
+                                  </div>
                                   <div className="order-field">
                                     <label>Note (only you see it)</label>
                                     <input
@@ -399,22 +426,6 @@ export default function Customers() {
                                       onChange={(e) => setNoteDraft(e.target.value)}
                                     />
                                   </div>
-                                  <div className="order-form-grid">
-                                    <div className="order-field">
-                                      <label>Anniversary (this pair)</label>
-                                      <input type="date" className="item-input" value={annivDraft} onChange={(e) => setAnnivDraft(e.target.value)} />
-                                    </div>
-                                    <div className="order-field">
-                                      <label>{p.sender}'s birthday</label>
-                                      <input type="date" className="item-input" value={senderBdayDraft} onChange={(e) => setSenderBdayDraft(e.target.value)} />
-                                    </div>
-                                    {p.recipientKey && (
-                                      <div className="order-field">
-                                        <label>{p.recipient}'s birthday</label>
-                                        <input type="date" className="item-input" value={recipientBdayDraft} onChange={(e) => setRecipientBdayDraft(e.target.value)} />
-                                      </div>
-                                    )}
-                                  </div>
                                   <div className="detail-actions">
                                     <button
                                       className="save-btn"
@@ -424,6 +435,20 @@ export default function Customers() {
                                       Save
                                     </button>
                                   </div>
+                                  <h3 className="order-subheading">Orders</h3>
+                                  <table className="items-table customers-orders">
+                                    <thead>
+                                      <tr><th>Date</th><th className="num-col">Amount (THB)</th></tr>
+                                    </thead>
+                                    <tbody>
+                                      {rows
+                                        .filter((r) => r.country.trim().toLowerCase() === p.countryKey && r.senderKey === p.senderKey && r.recipientKey === p.recipientKey)
+                                        .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id))
+                                        .map((r, i) => (
+                                          <tr key={r.id}><td>{i + 1}. {r.date}</td><td className="num-col">{fmt(r.thb)}</td></tr>
+                                        ))}
+                                    </tbody>
+                                  </table>
                                   <h3 className="order-subheading">Same person spelled two ways?</h3>
                                   <div className="customers-merge">
                                     <select className="item-input" value={mergeSender} onChange={(e) => setMergeSender(e.target.value)}>
