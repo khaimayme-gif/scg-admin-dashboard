@@ -4,7 +4,8 @@
 // for names that were spelled two ways.
 //
 //   GET  /api/customers                                  pairs + per-order rows for the dashboard
-//   POST /api/customers/note   { country, senderKey, recipientKey, note }
+//   POST /api/customers/note   { country, senderKey, recipientKey, note, anniversary }
+//   POST /api/customers/birthday { country, kind: 'sender'|'recipient', key, birthday }
 //   POST /api/customers/merge  { country, kind: 'sender'|'recipient', fromKey, intoKey }
 //
 // Names match ignoring capital letters and extra spaces. Cancelled orders are left out. A Thai or
@@ -14,6 +15,7 @@ const { pool, ensureSchema } = require('../db');
 
 const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
 const countryOf = (s) => norm(s);
+const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(`${v}T00:00:00Z`).getTime());
 
 function toThb(amount, currency, rates) {
   if (currency === 'THB') return amount;
@@ -29,7 +31,7 @@ module.exports = async (req, res, [first]) => {
   await ensureSchema();
 
   if (!first && req.method === 'GET') {
-    const [ordersResult, settingsResult, mergesResult, notesResult] = await Promise.all([
+    const [ordersResult, settingsResult, mergesResult, notesResult, birthdaysResult] = await Promise.all([
       pool.query(
         `SELECT id, customer_name, recipient, recipient_phone, delivery_address, country, currency,
                 selling_price, to_char(order_date, 'YYYY-MM-DD') AS order_date
@@ -40,7 +42,8 @@ module.exports = async (req, res, [first]) => {
       ),
       pool.query('SELECT * FROM settings WHERE id = 1'),
       pool.query('SELECT country, kind, from_key, into_key FROM customer_merges'),
-      pool.query('SELECT country, sender_key, recipient_key, note FROM customer_notes'),
+      pool.query("SELECT country, sender_key, recipient_key, note, to_char(anniversary, 'YYYY-MM-DD') AS anniversary FROM customer_notes"),
+      pool.query("SELECT country, kind, person_key, to_char(birthday, 'YYYY-MM-DD') AS birthday FROM customer_birthdays"),
     ]);
     const s = settingsResult.rows[0] || {};
     const rates = { thbToJpy: s.rate_thb_to_jpy || null, thbToMmk: s.rate_thb_to_mmk || null };
@@ -55,7 +58,21 @@ module.exports = async (req, res, [first]) => {
       }
       return k;
     };
-    const notes = new Map(notesResult.rows.map((n) => [`${n.country}|${n.sender_key}|${n.recipient_key}`, n.note]));
+    // Notes, anniversaries and birthdays are stored under the name they were typed for; after a
+    // merge they follow the name, and one saved straight on the merged-into name wins.
+    const notes = new Map();
+    for (const n of notesResult.rows) {
+      const sk = resolve(n.country, 'sender', n.sender_key);
+      const rk = n.recipient_key ? resolve(n.country, 'recipient', n.recipient_key) : '';
+      const k = `${n.country}|${sk}|${rk}`;
+      const exact = sk === n.sender_key && rk === n.recipient_key;
+      if (!notes.has(k) || exact) notes.set(k, { note: n.note, anniversary: n.anniversary || '' });
+    }
+    const birthdays = new Map();
+    for (const b of birthdaysResult.rows) {
+      const k = `${b.country}|${b.kind}|${resolve(b.country, b.kind, b.person_key)}`;
+      if (!birthdays.has(k) || b.person_key === resolve(b.country, b.kind, b.person_key)) birthdays.set(k, b.birthday);
+    }
 
     // Each name as it was first typed, so a name shows the way it was originally written.
     const latestName = new Map();
@@ -84,7 +101,9 @@ module.exports = async (req, res, [first]) => {
       const p = pairs.get(pk) || {
         country: String(o.country).trim(), countryKey: c, senderKey, sender, recipientKey, recipient,
         orders: 0, totalThb: 0, firstOrder: o.order_date, lastOrder: o.order_date, phone: '', address: '',
-        note: notes.get(pk) || '',
+        note: (notes.get(pk) || {}).note || '', anniversary: (notes.get(pk) || {}).anniversary || '',
+        senderBirthday: birthdays.get(`${c}|sender|${senderKey}`) || '',
+        recipientBirthday: recipientKey ? birthdays.get(`${c}|recipient|${recipientKey}`) || '' : '',
       };
       p.orders += 1;
       p.totalThb += thb === null ? 0 : thb;
@@ -110,15 +129,35 @@ module.exports = async (req, res, [first]) => {
     if (typeof country !== 'string' || typeof senderKey !== 'string') return res.status(400).json({ error: 'Invalid request' });
     if (!sameScope(country)) return res.status(403).json({ error: 'Not allowed' });
     const note = String((req.body || {}).note || '').trim().slice(0, 1000);
+    const anniversary = (req.body || {}).anniversary || null;
+    if (anniversary !== null && !isDate(anniversary)) return res.status(400).json({ error: 'The anniversary must be a date.' });
     const c = countryOf(country);
     const rk = typeof recipientKey === 'string' ? recipientKey : '';
-    if (!note) {
+    if (!note && !anniversary) {
       await pool.query('DELETE FROM customer_notes WHERE country = $1 AND sender_key = $2 AND recipient_key = $3', [c, senderKey, rk]);
     } else {
       await pool.query(
-        `INSERT INTO customer_notes (country, sender_key, recipient_key, note) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (country, sender_key, recipient_key) DO UPDATE SET note = EXCLUDED.note`,
-        [c, senderKey, rk, note]
+        `INSERT INTO customer_notes (country, sender_key, recipient_key, note, anniversary) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (country, sender_key, recipient_key) DO UPDATE SET note = EXCLUDED.note, anniversary = EXCLUDED.anniversary`,
+        [c, senderKey, rk, note, anniversary]
+      );
+    }
+    return res.status(200).json({ ok: true });
+  }
+
+  if (first === 'birthday' && req.method === 'POST') {
+    const { country, kind, key, birthday } = req.body || {};
+    if (!['sender', 'recipient'].includes(kind) || typeof country !== 'string' || !key || typeof key !== 'string') return res.status(400).json({ error: 'Invalid request' });
+    if (!sameScope(country)) return res.status(403).json({ error: 'Not allowed' });
+    if (birthday && !isDate(birthday)) return res.status(400).json({ error: 'The birthday must be a date.' });
+    const c = countryOf(country);
+    if (!birthday) {
+      await pool.query('DELETE FROM customer_birthdays WHERE country = $1 AND kind = $2 AND person_key = $3', [c, kind, key]);
+    } else {
+      await pool.query(
+        `INSERT INTO customer_birthdays (country, kind, person_key, birthday) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (country, kind, person_key) DO UPDATE SET birthday = EXCLUDED.birthday`,
+        [c, kind, key, birthday]
       );
     }
     return res.status(200).json({ ok: true });
