@@ -3,6 +3,7 @@
 //
 //   GET /api/public/menu        -> { categories: [{ category, items: [...] }] }
 //   GET /api/public/photo/:id   -> the item's image
+//   GET /api/public/asset/:token[?info=1|download=1]  a file shared from the Assets page
 //   GET /api/public/templates   -> { templates: [...] } published digital gift templates, in order
 const crypto = require('crypto');
 const { pool, ensureSchema } = require('../db');
@@ -221,6 +222,27 @@ module.exports = async (req, res, [first, second, third]) => {
     );
     res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
     return res.status(200).json({ templates: result.rows });
+  }
+
+  // A file shared from Assets. The link's random token is the only key, and sharing can be switched
+  // off from the Assets page at any time (the token is then gone).
+  if (first === 'asset' && second && req.method === 'GET') {
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(second)) return res.status(404).json({ error: 'Not found' });
+    await ensureSchema();
+    const q = new URL(req.url, 'http://localhost').searchParams;
+    if (q.get('info') === '1') {
+      const info = await pool.query('SELECT name, mime, size FROM assets WHERE share_token = $1', [second]);
+      if (info.rowCount === 0) return res.status(404).json({ error: 'Not found' });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json(info.rows[0]);
+    }
+    const file = await pool.query('SELECT name, mime, data FROM assets WHERE share_token = $1', [second]);
+    if (file.rowCount === 0) return res.status(404).json({ error: 'Not found' });
+    res.setHeader('Content-Type', file.rows[0].mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.setHeader('Content-Disposition', `${q.get('download') === '1' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(file.rows[0].name)}`);
+    return res.status(200).send(Buffer.from(file.rows[0].data, 'base64'));
   }
 
   if (first === 'photo' && second) {

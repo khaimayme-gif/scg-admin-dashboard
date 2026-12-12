@@ -7,11 +7,13 @@
 //   GET    /api/assets/file/ID[?download=1]       the file itself
 //   POST   /api/assets/folder   { name, parentId, visibility }
 //   POST   /api/assets/upload   { folderId, name, dataUrl, visibility }
+//   POST   /api/assets/share    { id, enabled }                  turn a file's public link on or off
 //   POST   /api/assets/update   { kind: 'folder'|'file', id, name?, visibility? }
 //   DELETE /api/assets/delete/:kind/:id           folders must be empty first
 //
 // Files are kept in the database as base64 text, the same way item photos are, and the browser
 // shrinks big pictures before uploading, so a file is capped at about 3 MB.
+const crypto = require('crypto');
 const { requireAuth, scopeOf } = require('../auth');
 const { pool, ensureSchema } = require('../db');
 
@@ -57,7 +59,7 @@ module.exports = async (req, res, [first, second, third]) => {
         [scope, parentId]
       ),
       pool.query(
-        `SELECT id, name, mime, size, visibility, to_char(created_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD') AS created
+        `SELECT id, name, mime, size, visibility, share_token, to_char(created_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD') AS created
          FROM assets WHERE ${visibleSql} AND folder_id IS NOT DISTINCT FROM $2::int ORDER BY lower(name)`,
         [scope, parentId]
       ),
@@ -119,6 +121,21 @@ module.exports = async (req, res, [first, second, third]) => {
       [folderId ?? null, name, match[1], size, match[2], visibility, session.role]
     );
     return res.status(201).json(r.rows[0]);
+  }
+
+  // A public link: anyone who has it can open and download the file, no login. Turning it off (or
+  // on again) gives a fresh link, so an old one stops working for good.
+  if (first === 'share' && req.method === 'POST') {
+    const { id, enabled } = req.body || {};
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid request' });
+    const token = enabled ? crypto.randomBytes(18).toString('base64url') : null;
+    const r = await pool.query(
+      `UPDATE assets SET share_token = CASE WHEN $3::boolean THEN COALESCE(share_token, $4) ELSE NULL END
+       WHERE id = $2 AND ${visibleSql} RETURNING share_token`,
+      [scope, id, Boolean(enabled), token]
+    );
+    if (r.rowCount === 0) return res.status(404).json({ error: 'Not found' });
+    return res.status(200).json({ shareToken: r.rows[0].share_token });
   }
 
   if (first === 'update' && req.method === 'POST') {
