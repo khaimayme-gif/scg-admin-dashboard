@@ -6,6 +6,7 @@
 //   GET  /api/customers                                  pairs + per-order rows for the dashboard
 //   POST /api/customers/note   { country, senderKey, recipientKey, note, anniversary, phone, address1, address2 }
 //   POST /api/customers/rename { country, kind, fromKey, oldName, name }   (the recipient's or sender's name; the change is kept as history)
+//   POST /api/customers/recipient { country, senderKey, name }   (names the recipient on orders that have none)
 //   POST /api/customers/birthday { country, kind: 'sender'|'recipient', key, birthday }
 //   POST /api/customers/merge  { country, kind: 'sender'|'recipient', fromKey, intoKey }
 //
@@ -209,6 +210,46 @@ module.exports = async (req, res, [first]) => {
       await pool.query('DELETE FROM customer_merges WHERE country = $1 AND kind = $2 AND from_key = $3', [c, kind, newKey]);
     }
     return res.status(200).json({ ok: true });
+  }
+
+  // Orders saved without a recipient (food orders, say): give them one. The name is written onto
+  // those orders themselves, so the Orders page shows it too, and what was saved on the pair moves
+  // to the new recipient.
+  if (first === 'recipient' && req.method === 'POST') {
+    const { country, senderKey } = req.body || {};
+    const name = String((req.body || {}).name || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+    if (typeof country !== 'string' || typeof senderKey !== 'string' || !senderKey || !name) return res.status(400).json({ error: 'Type the recipient name.' });
+    if (!sameScope(country)) return res.status(403).json({ error: 'Not allowed' });
+    const c = countryOf(country);
+    const [mergesResult, candidates] = await Promise.all([
+      pool.query("SELECT from_key, into_key FROM customer_merges WHERE country = $1 AND kind = 'sender'", [c]),
+      pool.query(
+        `SELECT id, customer_name FROM orders
+         WHERE lower(btrim(country)) = $1 AND status <> 'cancelled' AND COALESCE(btrim(recipient), '') = ''`,
+        [c]
+      ),
+    ]);
+    const mm = new Map(mergesResult.rows.map((m) => [m.from_key, m.into_key]));
+    const resolveSender = (key) => {
+      let k = key;
+      for (let i = 0; i < 6; i += 1) {
+        const next = mm.get(k);
+        if (!next || next === k) break;
+        k = next;
+      }
+      return k;
+    };
+    const ids = candidates.rows.filter((o) => resolveSender(norm(o.customer_name)) === senderKey).map((o) => o.id);
+    if (ids.length === 0) return res.status(404).json({ error: 'No orders without a recipient for this sender.' });
+    await pool.query('UPDATE orders SET recipient = $1, updated_at = NOW() WHERE id = ANY($2::int[])', [name, ids]);
+    // What was saved on the "no recipient" pair now belongs to the new recipient pair.
+    await pool.query(
+      `UPDATE customer_notes SET recipient_key = $3
+       WHERE country = $1 AND sender_key = $2 AND recipient_key = ''
+         AND NOT EXISTS (SELECT 1 FROM customer_notes n WHERE n.country = $1 AND n.sender_key = $2 AND n.recipient_key = $3)`,
+      [c, senderKey, norm(name)]
+    );
+    return res.status(200).json({ updated: ids.length });
   }
 
   if (first === 'birthday' && req.method === 'POST') {

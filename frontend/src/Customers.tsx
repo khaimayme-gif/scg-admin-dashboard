@@ -189,7 +189,7 @@ export default function Customers({ onOpenOrder }: { onOpenOrder: (orderId: numb
   // Has anything in the Details row been edited? 'note' = the fields saved on the pair itself.
   const changed = (p: Pair, part: 'note' | 'all') =>
     noteDraft.trim() !== p.note || annivDraft !== p.anniversary || phoneDraft.trim() !== p.phone || addr1Draft.trim() !== p.address1 || addr2Draft.trim() !== p.address2 ||
-    (part === 'all' && (senderNameDraft.trim() !== '' && senderNameDraft.trim() !== p.sender || recipientBdayDraft !== p.recipientBirthday || (!!p.recipientKey && nameDraft.trim() !== '' && nameDraft.trim() !== p.recipient)));
+    (part === 'all' && (senderNameDraft.trim() !== '' && senderNameDraft.trim() !== p.sender || recipientBdayDraft !== p.recipientBirthday || (nameDraft.trim() !== '' && nameDraft.trim() !== p.recipient)));
 
   const saveDetails = async (p: Pair) => {
     let ok = true;
@@ -206,10 +206,16 @@ export default function Customers({ onOpenOrder }: { onOpenOrder: (orderId: numb
     if (ok && p.recipientKey && nameDraft.trim() && nameDraft.trim() !== p.recipient) {
       ok = await post('/customers/rename', { country: p.country, kind: 'recipient', fromKey: p.recipientKey, oldName: p.recipient, name: nameDraft }, 'Could not rename.');
     }
+    // A pair with no recipient: the name typed here is written onto its orders.
+    if (ok && !p.recipientKey && nameDraft.trim()) {
+      const count = rows.filter((r) => r.country.trim().toLowerCase() === p.countryKey && r.senderKey === p.senderKey && r.recipientKey === '').length;
+      if (!window.confirm(`Set the recipient to "${nameDraft.trim()}" on ${count} order${count === 1 ? '' : 's'} from ${p.sender}?`)) return;
+      ok = await post('/customers/recipient', { country: p.country, senderKey: p.senderKey, name: nameDraft }, 'Could not set the recipient.');
+    }
     if (ok && senderNameDraft.trim() && senderNameDraft.trim() !== p.sender) {
       ok = await post('/customers/rename', { country: p.country, kind: 'sender', fromKey: p.senderKey, oldName: p.sender, name: senderNameDraft }, 'Could not rename.');
     }
-    if (ok && (senderNameDraft.trim() !== p.sender || (p.recipientKey && nameDraft.trim() !== p.recipient))) setOpenId(null);
+    if (ok && (senderNameDraft.trim() !== p.sender || nameDraft.trim() !== p.recipient)) setOpenId(null);
     if (ok) load();
   };
 
@@ -387,9 +393,8 @@ export default function Customers({ onOpenOrder }: { onOpenOrder: (orderId: numb
                                       <input
                                         type="text"
                                         className="item-input"
-                                        value={p.recipientKey ? nameDraft : ''}
-                                        placeholder={p.recipientKey ? '' : 'No recipient on these orders'}
-                                        disabled={!p.recipientKey}
+                                        value={nameDraft}
+                                        placeholder={p.recipientKey ? '' : 'No recipient yet: type a name'}
                                         onChange={(e) => setNameDraft(e.target.value)}
                                       />
                                       {p.recipientNameHistory.length > 0 && <span className="cell-sub">Name history: {historyText(p.recipientNameHistory)}</span>}
