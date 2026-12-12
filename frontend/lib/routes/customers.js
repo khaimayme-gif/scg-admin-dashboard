@@ -5,7 +5,7 @@
 //
 //   GET  /api/customers                                  pairs + per-order rows for the dashboard
 //   POST /api/customers/note   { country, senderKey, recipientKey, note, anniversary, phone, address1, address2 }
-//   POST /api/customers/rename { country, kind, fromKey, name }   (the recipient's or sender's name)
+//   POST /api/customers/rename { country, kind, fromKey, oldName, name }   (the recipient's or sender's name; the change is kept as history)
 //   POST /api/customers/birthday { country, kind: 'sender'|'recipient', key, birthday }
 //   POST /api/customers/merge  { country, kind: 'sender'|'recipient', fromKey, intoKey }
 //
@@ -32,7 +32,7 @@ module.exports = async (req, res, [first]) => {
   await ensureSchema();
 
   if (!first && req.method === 'GET') {
-    const [ordersResult, settingsResult, mergesResult, notesResult, birthdaysResult, namesResult] = await Promise.all([
+    const [ordersResult, settingsResult, mergesResult, notesResult, birthdaysResult, namesResult, historyResult] = await Promise.all([
       pool.query(
         `SELECT id, customer_name, recipient, recipient_phone, delivery_address, country, currency,
                 selling_price, to_char(order_date, 'YYYY-MM-DD') AS order_date
@@ -46,6 +46,7 @@ module.exports = async (req, res, [first]) => {
       pool.query("SELECT country, sender_key, recipient_key, note, to_char(anniversary, 'YYYY-MM-DD') AS anniversary, phone, address1, address2 FROM customer_notes"),
       pool.query("SELECT country, kind, person_key, to_char(birthday, 'YYYY-MM-DD') AS birthday FROM customer_birthdays"),
       pool.query('SELECT country, kind, person_key, name FROM customer_names'),
+      pool.query("SELECT country, kind, from_key, old_name, new_name, to_char(changed_on, 'YYYY-MM-DD') AS changed_on FROM customer_name_history ORDER BY changed_on, id"),
     ]);
     const s = settingsResult.rows[0] || {};
     const rates = { thbToJpy: s.rate_thb_to_jpy || null, thbToMmk: s.rate_thb_to_mmk || null };
@@ -89,6 +90,15 @@ module.exports = async (req, res, [first]) => {
     // A name typed on the Customers page (a rename) beats the way it was first typed on an order.
     for (const n of namesResult.rows) latestName.set(`${n.country}|${n.kind}|${n.person_key}`, n.name);
 
+    // Name changes follow the person: each rename links the old spelling to the new one, so a change
+    // belongs to whoever the old spelling resolves to today.
+    const history = new Map();
+    for (const h of historyResult.rows) {
+      const k = `${h.country}|${h.kind}|${resolve(h.country, h.kind, h.from_key)}`;
+      if (!history.has(k)) history.set(k, []);
+      history.get(k).push({ from: h.old_name, to: h.new_name, date: h.changed_on });
+    }
+
     const pairs = new Map();
     const orders = [];
     let unconverted = 0;
@@ -107,6 +117,8 @@ module.exports = async (req, res, [first]) => {
         country: String(o.country).trim(), countryKey: c, senderKey, sender, recipientKey, recipient,
         orders: 0, totalThb: 0, firstOrder: o.order_date, lastOrder: o.order_date, derivedPhone: '', derivedAddress: '',
         note: (notes.get(pk) || {}).note || '', anniversary: (notes.get(pk) || {}).anniversary || '',
+        senderNameHistory: history.get(`${c}|sender|${senderKey}`) || [],
+        recipientNameHistory: recipientKey ? history.get(`${c}|recipient|${recipientKey}`) || [] : [],
         savedPhone: (notes.get(pk) || {}).phone || '', savedAddress1: (notes.get(pk) || {}).address1 || '', address2: (notes.get(pk) || {}).address2 || '',
         senderBirthday: birthdays.get(`${c}|sender|${senderKey}`) || '',
         recipientBirthday: recipientKey ? birthdays.get(`${c}|recipient|${recipientKey}`) || '' : '',
@@ -168,12 +180,19 @@ module.exports = async (req, res, [first]) => {
   if (first === 'rename' && req.method === 'POST') {
     const { country, kind, fromKey } = req.body || {};
     const name = String((req.body || {}).name || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+    const oldName = String((req.body || {}).oldName || '').trim().slice(0, 120);
     if (!['sender', 'recipient'].includes(kind) || typeof country !== 'string' || !fromKey || typeof fromKey !== 'string' || !name) {
       return res.status(400).json({ error: 'Type the new name.' });
     }
     if (!sameScope(country)) return res.status(403).json({ error: 'Not allowed' });
     const c = countryOf(country);
     const newKey = norm(name);
+    if (oldName && oldName !== name) {
+      await pool.query(
+        'INSERT INTO customer_name_history (country, kind, from_key, old_name, new_name) VALUES ($1, $2, $3, $4, $5)',
+        [c, kind, fromKey, oldName, name]
+      );
+    }
     await pool.query(
       `INSERT INTO customer_names (country, kind, person_key, name) VALUES ($1, $2, $3, $4)
        ON CONFLICT (country, kind, person_key) DO UPDATE SET name = EXCLUDED.name`,
