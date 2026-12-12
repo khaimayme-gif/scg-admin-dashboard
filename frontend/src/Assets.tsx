@@ -3,7 +3,7 @@ import { apiFetch, apiJson, jsonBody } from './api';
 import { lockedCountryOf, useRole } from './role';
 
 interface Folder { id: number; name: string; visibility: string }
-interface FileItem { id: number; name: string; mime: string; size: number; visibility: string; created: string }
+interface FileItem { id: number; name: string; mime: string; size: number; visibility: string; created: string; share_token: string | null }
 interface Listing { folder: Folder | null; path: { id: number; name: string }[]; folders: Folder[]; files: FileItem[] }
 
 const MAX_UPLOAD = 2_800_000; // bytes before the browser starts shrinking a picture
@@ -58,6 +58,7 @@ export default function Assets() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [notice, setNotice] = useState('');
   const [newVis, setNewVis] = useState('all');
 
   const load = useCallback(async (id: number | null) => {
@@ -133,6 +134,33 @@ export default function Assets() {
     if (await call(`/assets/delete/${kind}/${id}`, { method: 'DELETE' }, 'Could not delete.')) load(folderId);
   };
 
+  const linkFor = (token: string) => `${window.location.origin}/share/${token}`;
+
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice('Link copied. Anyone with it can open and download this file.');
+    } catch {
+      window.prompt('Copy this link', text);
+    }
+  };
+
+  // Turns the public link on (and copies it) or off. Off makes the old link stop working.
+  const share = async (f: FileItem, enabled: boolean) => {
+    if (!enabled && !window.confirm(`Stop sharing "${f.name}"? The link will stop working.`)) return;
+    try {
+      const res = await apiFetch('/assets/share', jsonBody({ id: f.id, enabled }));
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(body.error || 'Could not change sharing.'); return; }
+      setError('');
+      if (enabled && body.shareToken) await copy(linkFor(body.shareToken));
+      else setNotice('Sharing is off. The old link no longer works.');
+      load(folderId);
+    } catch {
+      // a 401 has already sent us back to login
+    }
+  };
+
   const VisPicker = ({ kind, id, value }: { kind: 'folder' | 'file'; id: number; value: string }) => (
     <select className="item-input assets-vis" value={value} onChange={(e) => setVisibility(kind, id, e.target.value)} aria-label="Who can see this">
       {(visOptions.includes(value) ? visOptions : [value, ...visOptions]).map((v) => (<option key={v} value={v} disabled={!visOptions.includes(v)}>{VIS_LABEL[v]}</option>))}
@@ -169,6 +197,7 @@ export default function Assets() {
       </nav>
 
       {busy && <p className="stat-sub">{busy}</p>}
+      {notice && <p className="stat-sub">{notice}</p>}
       {error && <p className="error-text">{error}</p>}
 
       {loading ? (
@@ -194,9 +223,17 @@ export default function Assets() {
                 {f.mime === 'application/pdf' ? <span className="assets-pdf">PDF</span> : <img src={`/api/assets/file/${f.id}`} alt={f.name} loading="lazy" />}
               </a>
               <div className="assets-name" title={f.name}>{f.name}</div>
-              <div className="cell-sub">{sizeText(f.size)} · {f.created}</div>
+              <div className="cell-sub">{sizeText(f.size)} · {f.created}{f.share_token ? ' · 🔗 shared' : ''}</div>
               <div className="assets-actions">
                 <a className="add-item-btn assets-download" href={`/api/assets/file/${f.id}?download=1`}>Download</a>
+                {f.share_token ? (
+                  <>
+                    <button className="add-item-btn" onClick={() => copy(linkFor(f.share_token!))}>Copy link</button>
+                    <button className="assets-link" onClick={() => share(f, false)}>Stop sharing</button>
+                  </>
+                ) : (
+                  <button className="add-item-btn" onClick={() => share(f, true)}>Share link</button>
+                )}
                 <VisPicker kind="file" id={f.id} value={f.visibility} />
                 <button className="assets-link" onClick={() => rename('file', f.id, f.name)}>Rename</button>
                 <button className="assets-link danger-link" onClick={() => remove('file', f.id, f.name)}>Delete</button>
