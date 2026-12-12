@@ -85,7 +85,7 @@ function TopList({ title, items, show }: { title: string; items: Ranked[]; show:
   );
 }
 
-export default function Customers() {
+export default function Customers({ onOpenOrder }: { onOpenOrder: (orderId: number) => void }) {
   const [pairs, setPairs] = useState<Pair[]>([]);
   const [rows, setRows] = useState<OrderRow[]>([]);
   const [unconverted, setUnconverted] = useState(0);
@@ -397,6 +397,7 @@ export default function Customers() {
                                           <label>Recipient phone</label>
                                           <input type="tel" className="item-input" value={phoneDraft} onChange={(e) => setPhoneDraft(e.target.value)} />
                                         </div>
+                                        <div className="order-field-wide customers-dates-row">
                                         <div className="order-field">
                                           <label>Recipient birthday</label>
                                           <input type="date" className="item-input" value={recipientBdayDraft} onChange={(e) => setRecipientBdayDraft(e.target.value)} />
@@ -404,6 +405,7 @@ export default function Customers() {
                                         <div className="order-field">
                                           <label>Recipient anniversary</label>
                                           <input type="date" className="item-input" value={annivDraft} onChange={(e) => setAnnivDraft(e.target.value)} />
+                                        </div>
                                         </div>
                                         <div className="order-field order-field-wide">
                                           <label>Recipient address (1)</label>
@@ -421,10 +423,6 @@ export default function Customers() {
                                         )}
                                       </>
                                     )}
-                                    <div className="order-field">
-                                      <label>Spent</label>
-                                      <div className="order-profit">{fmt(p.totalThb)} THB</div>
-                                    </div>
                                   </div>
                                   <div className="order-field">
                                     <label>Note (only you see it)</label>
@@ -448,18 +446,24 @@ export default function Customers() {
                                   <h3 className="order-subheading">Orders</h3>
                                   <table className="items-table customers-orders">
                                     <thead>
-                                      <tr><th>Date</th><th className="num-col">Amount (THB)</th></tr>
+                                      <tr><th>No.</th><th>Ordered date</th><th className="num-col">Amount (THB)</th><th></th></tr>
                                     </thead>
                                     <tbody>
                                       {rows
                                         .filter((r) => r.country.trim().toLowerCase() === p.countryKey && r.senderKey === p.senderKey && r.recipientKey === p.recipientKey)
                                         .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id))
                                         .map((r, i) => (
-                                          <tr key={r.id}><td>{i + 1}. {r.date}</td><td className="num-col">{fmt(r.thb)}</td></tr>
+                                          <tr key={r.id}>
+                                            <td>{i + 1}</td>
+                                            <td>{r.date}</td>
+                                            <td className="num-col">{fmt(r.thb)}</td>
+                                            <td className="row-action-cell"><button className="add-item-btn" onClick={() => onOpenOrder(r.id)}>View order</button></td>
+                                          </tr>
                                         ))}
                                     </tbody>
                                   </table>
                                   <h3 className="order-subheading">Same person spelled two ways?</h3>
+                                  <div className="customers-merge-row">
                                   <div className="customers-merge">
                                     <select className="item-input" value={mergeSender} onChange={(e) => setMergeSender(e.target.value)}>
                                       <option value="">Merge sender “{p.sender}” into…</option>
@@ -476,6 +480,7 @@ export default function Customers() {
                                       <button className="add-item-btn" disabled={!mergeRecipient} onClick={() => merge(p, 'recipient', mergeRecipient)}>Merge recipient</button>
                                     </div>
                                   )}
+                                  </div>
                                 </div>
                               </td>
                             </tr>
