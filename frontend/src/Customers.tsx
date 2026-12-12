@@ -13,7 +13,8 @@ interface Pair {
   firstOrder: string;
   lastOrder: string;
   phone: string;
-  address: string;
+  address1: string;
+  address2: string;
   note: string;
   anniversary: string;
   senderBirthday: string;
@@ -88,6 +89,10 @@ export default function Customers() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [annivDraft, setAnnivDraft] = useState('');
+  const [nameDraft, setNameDraft] = useState('');
+  const [phoneDraft, setPhoneDraft] = useState('');
+  const [addr1Draft, setAddr1Draft] = useState('');
+  const [addr2Draft, setAddr2Draft] = useState('');
   const [senderBdayDraft, setSenderBdayDraft] = useState('');
   const [recipientBdayDraft, setRecipientBdayDraft] = useState('');
   const [mergeSender, setMergeSender] = useState('');
@@ -149,6 +154,10 @@ export default function Customers() {
     setOpenId(pairId(p));
     setNoteDraft(p.note);
     setAnnivDraft(p.anniversary);
+    setNameDraft(p.recipient);
+    setPhoneDraft(p.phone);
+    setAddr1Draft(p.address1);
+    setAddr2Draft(p.address2);
     setSenderBdayDraft(p.senderBirthday);
     setRecipientBdayDraft(p.recipientBirthday);
     setMergeSender('');
@@ -167,16 +176,29 @@ export default function Customers() {
     }
   };
 
+  // Has anything in the Details row been edited? 'note' = the fields saved on the pair itself.
+  const changed = (p: Pair, part: 'note' | 'all') =>
+    noteDraft.trim() !== p.note || annivDraft !== p.anniversary || phoneDraft.trim() !== p.phone || addr1Draft.trim() !== p.address1 || addr2Draft.trim() !== p.address2 ||
+    (part === 'all' && (senderBdayDraft !== p.senderBirthday || recipientBdayDraft !== p.recipientBirthday || (!!p.recipientKey && nameDraft.trim() !== '' && nameDraft.trim() !== p.recipient)));
+
   const saveDetails = async (p: Pair) => {
     let ok = true;
-    if (noteDraft.trim() !== p.note || annivDraft !== p.anniversary) {
-      ok = await post('/customers/note', { country: p.country, senderKey: p.senderKey, recipientKey: p.recipientKey, note: noteDraft, anniversary: annivDraft || null }, 'Could not save.');
+    if (changed(p, 'note')) {
+      ok = await post('/customers/note', {
+        country: p.country, senderKey: p.senderKey, recipientKey: p.recipientKey, note: noteDraft, anniversary: annivDraft || null,
+        phone: phoneDraft, address1: addr1Draft, address2: addr2Draft,
+      }, 'Could not save.');
     }
     if (ok && senderBdayDraft !== p.senderBirthday) {
       ok = await post('/customers/birthday', { country: p.country, kind: 'sender', key: p.senderKey, birthday: senderBdayDraft || null }, 'Could not save the birthday.');
     }
     if (ok && p.recipientKey && recipientBdayDraft !== p.recipientBirthday) {
       ok = await post('/customers/birthday', { country: p.country, kind: 'recipient', key: p.recipientKey, birthday: recipientBdayDraft || null }, 'Could not save the birthday.');
+    }
+    // Renaming goes last: it changes the person's key, and the things saved above follow it.
+    if (ok && p.recipientKey && nameDraft.trim() && nameDraft.trim() !== p.recipient) {
+      ok = await post('/customers/rename', { country: p.country, kind: 'recipient', fromKey: p.recipientKey, name: nameDraft }, 'Could not rename.');
+      if (ok) setOpenId(null);
     }
     if (ok) load();
   };
@@ -346,9 +368,27 @@ export default function Customers() {
                                 <div className="order-detail">
                                   <dl className="detail-grid">
                                     <div><dt>First order</dt><dd>{p.firstOrder}</dd></div>
-                                    <div><dt>Recipient phone</dt><dd>{p.phone || '—'}</dd></div>
-                                    <div className="detail-wide"><dt>Recipient address</dt><dd>{p.address || '—'}</dd></div>
                                   </dl>
+                                  {p.recipientKey && (
+                                    <div className="order-form-grid">
+                                      <div className="order-field">
+                                        <label>Recipient name</label>
+                                        <input type="text" className="item-input" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} />
+                                      </div>
+                                      <div className="order-field">
+                                        <label>Recipient phone</label>
+                                        <input type="tel" className="item-input" value={phoneDraft} onChange={(e) => setPhoneDraft(e.target.value)} />
+                                      </div>
+                                      <div className="order-field order-field-wide">
+                                        <label>Address (1)</label>
+                                        <textarea className="item-input order-address-input" rows={3} value={addr1Draft} onChange={(e) => setAddr1Draft(e.target.value)} />
+                                      </div>
+                                      <div className="order-field order-field-wide">
+                                        <label>Address (2)</label>
+                                        <textarea className="item-input order-address-input" rows={3} placeholder="Another address for this recipient (optional)" value={addr2Draft} onChange={(e) => setAddr2Draft(e.target.value)} />
+                                      </div>
+                                    </div>
+                                  )}
                                   <div className="order-field">
                                     <label>Note (only you see it)</label>
                                     <input
@@ -379,7 +419,7 @@ export default function Customers() {
                                     <button
                                       className="save-btn"
                                       onClick={() => saveDetails(p)}
-                                      disabled={noteDraft.trim() === p.note && annivDraft === p.anniversary && senderBdayDraft === p.senderBirthday && recipientBdayDraft === p.recipientBirthday}
+                                      disabled={!changed(p, 'all')}
                                     >
                                       Save
                                     </button>
