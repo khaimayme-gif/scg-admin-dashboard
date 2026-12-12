@@ -134,7 +134,7 @@ export default function App() {
           />
         )}
         {page === 'calendar' && <Calendar onOpenOrder={handleOpenOrder} />}
-        {page === 'customers' && <Customers />}
+        {page === 'customers' && <Customers onOpenOrder={handleOpenOrder} />}
         {page === 'feedback' && <Feedback />}
         {page === 'qrnotes' && <QrNotes intent={qrNoteIntent} onIntentHandled={() => setQrNoteIntent(null)} />}
         {page === 'siterequests' && <SiteRequests onOpenSite={(id) => { setOpenSiteId(id); setActive('websites'); }} />}
