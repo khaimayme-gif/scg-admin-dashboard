@@ -384,15 +384,17 @@ export default function Customers({ onOpenOrder }: { onOpenOrder: (orderId: numb
                                     </div>
                                     <div className="order-field">
                                       <label>Recipient name</label>
-                                      {p.recipientKey ? (
-                                        <input type="text" className="item-input" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} />
-                                      ) : (
-                                        <span className="cell-sub">No recipient on these orders</span>
-                                      )}
+                                      <input
+                                        type="text"
+                                        className="item-input"
+                                        value={p.recipientKey ? nameDraft : ''}
+                                        placeholder={p.recipientKey ? '' : 'No recipient on these orders'}
+                                        disabled={!p.recipientKey}
+                                        onChange={(e) => setNameDraft(e.target.value)}
+                                      />
                                       {p.recipientNameHistory.length > 0 && <span className="cell-sub">Name history: {historyText(p.recipientNameHistory)}</span>}
                                     </div>
-                                    {p.recipientKey && (
-                                      <>
+                                    <>
                                         <div className="order-field">
                                           <label>Recipient phone</label>
                                           <input type="tel" className="item-input" value={phoneDraft} onChange={(e) => setPhoneDraft(e.target.value)} />
@@ -400,7 +402,7 @@ export default function Customers({ onOpenOrder }: { onOpenOrder: (orderId: numb
                                         <div className="order-field-wide customers-dates-row">
                                         <div className="order-field">
                                           <label>Recipient birthday</label>
-                                          <input type="date" className="item-input" value={recipientBdayDraft} onChange={(e) => setRecipientBdayDraft(e.target.value)} />
+                                          <input type="date" className="item-input" value={p.recipientKey ? recipientBdayDraft : ''} disabled={!p.recipientKey} onChange={(e) => setRecipientBdayDraft(e.target.value)} />
                                         </div>
                                         <div className="order-field">
                                           <label>Recipient anniversary</label>
@@ -421,8 +423,7 @@ export default function Customers({ onOpenOrder }: { onOpenOrder: (orderId: numb
                                             <button type="button" className="add-item-btn" onClick={() => setShowAddr2(true)}>+ Add address (2)</button>
                                           </div>
                                         )}
-                                      </>
-                                    )}
+                                    </>
                                   </div>
                                   <div className="order-field">
                                     <label>Note (only you see it)</label>
