@@ -480,6 +480,26 @@ function ensureSchema() {
         ADD COLUMN IF NOT EXISTS phone TEXT,
         ADD COLUMN IF NOT EXISTS address1 TEXT,
         ADD COLUMN IF NOT EXISTS address2 TEXT`)).then(() => pool.query(`
+      CREATE TABLE IF NOT EXISTS asset_folders (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        parent_id INTEGER,
+        visibility TEXT NOT NULL DEFAULT 'all',
+        created_by TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )`)).then(() => pool.query(`
+      CREATE TABLE IF NOT EXISTS assets (
+        id SERIAL PRIMARY KEY,
+        folder_id INTEGER,
+        name TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        visibility TEXT NOT NULL DEFAULT 'all',
+        created_by TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )`)).then(() => pool.query(`
+      CREATE INDEX IF NOT EXISTS assets_folder ON assets (folder_id)`)).then(() => pool.query(`
       CREATE TABLE IF NOT EXISTS customer_name_history (
         id SERIAL PRIMARY KEY,
         country TEXT NOT NULL,

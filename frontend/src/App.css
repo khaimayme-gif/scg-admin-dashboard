@@ -1478,3 +1478,22 @@ body {
 .customers-merge-row .customers-merge .add-item-btn { white-space: nowrap; }
 .customers-orders .add-item-btn { white-space: nowrap; }
 .customers-orders th:first-child, .customers-orders td:first-child { width: 56px; }
+
+/* Assets page */
+.assets-crumbs { margin: 4px 0 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.assets-crumb { background: none; border: none; padding: 4px 6px; font: inherit; font-weight: 600; color: var(--cocoa); cursor: pointer; border-radius: 6px; }
+.assets-crumb:disabled { cursor: default; color: var(--ink); }
+.assets-crumb:not(:disabled):hover { background: var(--blush); }
+.assets-sep { color: var(--muted); margin: 0 2px; }
+.assets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.assets-card { display: flex; flex-direction: column; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.assets-thumb { display: flex; align-items: center; justify-content: center; height: 150px; border-radius: 8px; background: var(--blush); overflow: hidden; border: none; cursor: pointer; text-decoration: none; }
+.assets-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.assets-folder { font-size: 56px; }
+.assets-pdf { font-weight: 700; letter-spacing: 0.08em; color: var(--cocoa); border: 2px solid var(--cocoa); border-radius: 6px; padding: 8px 14px; }
+.assets-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assets-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; }
+.assets-vis { width: auto; padding: 6px 8px; font-size: 13px; }
+.assets-link { background: none; border: none; padding: 4px 2px; font: inherit; font-size: 13px; cursor: pointer; color: var(--cocoa); text-decoration: underline; }
+.assets-download { text-decoration: none; display: inline-flex; align-items: center; }
+.assets-upload { display: inline-flex; align-items: center; cursor: pointer; }
