@@ -468,7 +468,21 @@ function ensureSchema() {
     `)).then(() => pool.query(`
       CREATE INDEX IF NOT EXISTS login_attempts_ip_time
         ON login_attempts (ip, attempted_at)
-    `));
+    `)).then(() => pool.query(`
+      CREATE TABLE IF NOT EXISTS customer_notes (
+        country TEXT NOT NULL,
+        sender_key TEXT NOT NULL,
+        recipient_key TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL,
+        PRIMARY KEY (country, sender_key, recipient_key)
+      )`)).then(() => pool.query(`
+      CREATE TABLE IF NOT EXISTS customer_merges (
+        country TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        from_key TEXT NOT NULL,
+        into_key TEXT NOT NULL,
+        PRIMARY KEY (country, kind, from_key)
+      )`));
   }
   return schemaReady;
 }

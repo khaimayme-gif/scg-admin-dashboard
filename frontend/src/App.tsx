@@ -16,6 +16,7 @@ import Feedback from './Feedback';
 import QrNotes from './QrNotes';
 import LoveNotes from './LoveNotes';
 import Calendar from './Calendar';
+import Customers from './Customers';
 import type { QrNoteIntent } from './QrNotes';
 import Websites from './Websites';
 import SiteRequests from './SiteRequests';
@@ -133,6 +134,7 @@ export default function App() {
           />
         )}
         {page === 'calendar' && <Calendar onOpenOrder={handleOpenOrder} />}
+        {page === 'customers' && <Customers />}
         {page === 'feedback' && <Feedback />}
         {page === 'qrnotes' && <QrNotes intent={qrNoteIntent} onIntentHandled={() => setQrNoteIntent(null)} />}
         {page === 'siterequests' && <SiteRequests onOpenSite={(id) => { setOpenSiteId(id); setActive('websites'); }} />}
