@@ -8,6 +8,7 @@
 //   POST   /api/assets/folder   { name, parentId, visibility }
 //   POST   /api/assets/upload   { folderId, name, dataUrl, visibility }
 //   POST   /api/assets/share    { id, enabled }                  turn a file's public link on or off
+//   POST   /api/assets/preview  { id, dataUrl }                  a small copy of a picture for link previews
 //   POST   /api/assets/update   { kind: 'folder'|'file', id, name?, visibility? }
 //   DELETE /api/assets/delete/:kind/:id           folders must be empty first
 //
@@ -20,6 +21,8 @@ const { pool, ensureSchema } = require('../db');
 const VISIBILITIES = ['all', 'thailand', 'japan'];
 const DATA_URL = /^data:(image\/(?:jpeg|png|webp|gif)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/;
 const MAX_BYTES = 3_200_000;
+const PREVIEW_URL = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/;
+const MAX_PREVIEW_CHARS = 600_000;
 
 const cleanName = (v) => String(v || '').trim().replace(/[\\/]+/g, '-').replace(/\s+/g, ' ').slice(0, 120);
 const visibleSql = '($1::text IS NULL OR visibility IN (\'all\', $1))';
@@ -59,7 +62,7 @@ module.exports = async (req, res, [first, second, third]) => {
         [scope, parentId]
       ),
       pool.query(
-        `SELECT id, name, mime, size, visibility, share_token, to_char(created_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD') AS created
+        `SELECT id, name, mime, size, visibility, share_token, (preview IS NOT NULL) AS has_preview, to_char(created_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD') AS created
          FROM assets WHERE ${visibleSql} AND folder_id IS NOT DISTINCT FROM $2::int ORDER BY lower(name)`,
         [scope, parentId]
       ),
@@ -102,7 +105,7 @@ module.exports = async (req, res, [first, second, third]) => {
   }
 
   if (first === 'upload' && req.method === 'POST') {
-    const { folderId, dataUrl, visibility } = req.body || {};
+    const { folderId, dataUrl, visibility, previewUrl } = req.body || {};
     const name = cleanName((req.body || {}).name);
     if (!name) return res.status(400).json({ error: 'The file needs a name.' });
     if (!allowedVisibility(visibility)) return res.status(400).json({ error: 'Invalid visibility' });
@@ -115,10 +118,12 @@ module.exports = async (req, res, [first, second, third]) => {
       const p = await pool.query(`SELECT 1 FROM asset_folders WHERE id = $2 AND ${visibleSql}`, [scope, folderId]);
       if (p.rowCount === 0) return res.status(404).json({ error: 'Folder not found' });
     }
+    // A small JPEG copy (made by the browser) that link previews use; optional.
+    const pm = typeof previewUrl === 'string' && previewUrl.length <= MAX_PREVIEW_CHARS ? PREVIEW_URL.exec(previewUrl) : null;
     const r = await pool.query(
-      `INSERT INTO assets (folder_id, name, mime, size, data, visibility, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO assets (folder_id, name, mime, size, data, visibility, created_by, preview) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id, name, mime, size, visibility`,
-      [folderId ?? null, name, match[1], size, match[2], visibility, session.role]
+      [folderId ?? null, name, match[1], size, match[2], visibility, session.role, pm ? pm[1] : null]
     );
     return res.status(201).json(r.rows[0]);
   }
@@ -128,14 +133,31 @@ module.exports = async (req, res, [first, second, third]) => {
   if (first === 'share' && req.method === 'POST') {
     const { id, enabled } = req.body || {};
     if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid request' });
-    const token = enabled ? crypto.randomBytes(18).toString('base64url') : null;
-    const r = await pool.query(
-      `UPDATE assets SET share_token = CASE WHEN $3::boolean THEN COALESCE(share_token, $4) ELSE NULL END
-       WHERE id = $2 AND ${visibleSql} RETURNING share_token`,
-      [scope, id, Boolean(enabled), token]
-    );
+    // A short code (11 characters, about 66 bits): long enough that nobody can guess one.
+    let r;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        r = await pool.query(
+          `UPDATE assets SET share_token = CASE WHEN $3::boolean THEN COALESCE(share_token, $4) ELSE NULL END
+           WHERE id = $2 AND ${visibleSql} RETURNING share_token`,
+          [scope, id, Boolean(enabled), enabled ? crypto.randomBytes(8).toString('base64url') : null]
+        );
+        break;
+      } catch (e) {
+        if (e.code !== '23505' || attempt === 2) throw e; // the code was already taken: draw another
+      }
+    }
     if (r.rowCount === 0) return res.status(404).json({ error: 'Not found' });
     return res.status(200).json({ shareToken: r.rows[0].share_token });
+  }
+
+  if (first === 'preview' && req.method === 'POST') {
+    const { id, dataUrl } = req.body || {};
+    const m = Number.isInteger(id) && typeof dataUrl === 'string' && dataUrl.length <= MAX_PREVIEW_CHARS ? PREVIEW_URL.exec(dataUrl) : null;
+    if (!m) return res.status(400).json({ error: 'Invalid preview' });
+    const r = await pool.query(`UPDATE assets SET preview = $3 WHERE id = $2 AND ${visibleSql} RETURNING id`, [scope, id, m[1]]);
+    if (r.rowCount === 0) return res.status(404).json({ error: 'Not found' });
+    return res.status(200).json({ ok: true });
   }
 
   if (first === 'update' && req.method === 'POST') {

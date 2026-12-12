@@ -2,7 +2,8 @@
   "rewrites": [
     { "source": "/survey", "destination": "/index.html" },
     { "source": "/request/:token", "destination": "/index.html" },
-    { "source": "/share/:token", "destination": "/index.html" },
+    { "source": "/s/:token", "destination": "/api/index?apiPath=public/share/:token" },
+    { "source": "/share/:token", "destination": "/api/index?apiPath=public/share/:token" },
     { "source": "/api/(.*)", "destination": "/api/index?apiPath=$1" }
   ]
 }

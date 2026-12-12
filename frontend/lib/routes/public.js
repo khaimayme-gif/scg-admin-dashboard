@@ -3,7 +3,7 @@
 //
 //   GET /api/public/menu        -> { categories: [{ category, items: [...] }] }
 //   GET /api/public/photo/:id   -> the item's image
-//   GET /api/public/asset/:token[?info=1|download=1]  a file shared from the Assets page
+//   GET /s/:code (and /api/public/asset/:code)  a file shared from the Assets page
 //   GET /api/public/templates   -> { templates: [...] } published digital gift templates, in order
 const crypto = require('crypto');
 const { pool, ensureSchema } = require('../db');
@@ -224,25 +224,52 @@ module.exports = async (req, res, [first, second, third]) => {
     return res.status(200).json({ templates: result.rows });
   }
 
-  // A file shared from Assets. The link's random token is the only key, and sharing can be switched
-  // off from the Assets page at any time (the token is then gone).
-  if (first === 'asset' && second && req.method === 'GET') {
-    if (!/^[A-Za-z0-9_-]{16,64}$/.test(second)) return res.status(404).json({ error: 'Not found' });
+  // A file shared from Assets. The link's random code is the only key, and sharing can be switched
+  // off from the Assets page at any time (the code is then gone).
+  //   /s/<code>  (page: picture + Download, with the tags chat apps read to show a preview picture)
+  //   /api/public/asset/<code>[?download=1|preview=1]  (the file itself)
+  if ((first === 'asset' || first === 'share') && second && req.method === 'GET') {
+    if (!/^[A-Za-z0-9_-]{6,64}$/.test(second)) return res.status(404).json({ error: 'Not found' });
     await ensureSchema();
     const q = new URL(req.url, 'http://localhost').searchParams;
-    if (q.get('info') === '1') {
-      const info = await pool.query('SELECT name, mime, size FROM assets WHERE share_token = $1', [second]);
-      if (info.rowCount === 0) return res.status(404).json({ error: 'Not found' });
-      res.setHeader('Cache-Control', 'no-store');
-      return res.status(200).json(info.rows[0]);
+
+    if (first === 'share') {
+      const info = await pool.query('SELECT name, mime, (preview IS NOT NULL) AS has_preview FROM assets WHERE share_token = $1', [second]);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('X-Robots-Tag', 'noindex');
+      res.setHeader('Cache-Control', 'public, max-age=60');
+      if (info.rowCount === 0) return res.status(404).send(statusPage('missing'));
+      const { name, mime } = info.rows[0];
+      const host = req.headers['x-forwarded-host'] || req.headers.host;
+      const origin = `${req.headers['x-forwarded-proto'] || 'https'}://${host}`;
+      const file = `${origin}/api/public/asset/${second}`;
+      const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const isPdf = mime === 'application/pdf';
+      const title = esc(name.replace(/\.[^.]+$/, ''));
+      const image = isPdf ? `${LANDING_URL}/images/main/main-logo.png` : `${file}?preview=1`;
+      return res.status(200).send(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>${title} · So Chic Gifts</title>
+<meta property="og:site_name" content="So Chic Gifts"><meta property="og:type" content="website"><meta property="og:title" content="${title}">
+<meta property="og:description" content="Tap to view and download."><meta property="og:image" content="${esc(image)}"><meta property="og:url" content="${esc(`${origin}/s/${second}`)}">
+<meta name="twitter:card" content="${isPdf ? 'summary' : 'summary_large_image'}"><meta name="twitter:title" content="${title}"><meta name="twitter:image" content="${esc(image)}">
+<style>body{margin:0;min-height:100vh;display:flex;justify-content:center;padding:24px 16px;box-sizing:border-box;background:radial-gradient(700px 420px at 50% 0%,#FFEEF3,#fff 70%);font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#161616}
+.c{width:100%;max-width:720px;height:fit-content;background:#fff;border:1px solid #F0E6E9;border-radius:20px;padding:22px;text-align:center;box-sizing:border-box}
+.b{font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:13px;color:#8F5A66;margin-bottom:16px}
+img{max-width:100%;max-height:75vh;border-radius:10px}iframe{width:100%;height:70vh;border:1px solid #F0E6E9;border-radius:10px}
+.n{margin:14px 0 12px;font-weight:600;overflow-wrap:anywhere}.d{display:inline-block;padding:10px 26px;border-radius:999px;background:#3B3F2B;color:#fff;text-decoration:none;font-weight:600}</style></head>
+<body><div class="c"><div class="b">So Chic Gifts</div>${isPdf ? `<iframe src="${esc(file)}" title="${title}"></iframe>` : `<img src="${esc(file)}" alt="${title}">`}
+<div class="n">${esc(name)}</div><a class="d" href="${esc(file)}?download=1">Download</a></div></body></html>`);
     }
-    const file = await pool.query('SELECT name, mime, data FROM assets WHERE share_token = $1', [second]);
+
+    const file = await pool.query('SELECT name, mime, data, preview FROM assets WHERE share_token = $1', [second]);
     if (file.rowCount === 0) return res.status(404).json({ error: 'Not found' });
-    res.setHeader('Content-Type', file.rows[0].mime);
+    const row = file.rows[0];
+    const usePreview = q.get('preview') === '1' && row.preview;
+    res.setHeader('Content-Type', usePreview ? 'image/jpeg' : row.mime);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'public, max-age=60');
-    res.setHeader('Content-Disposition', `${q.get('download') === '1' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(file.rows[0].name)}`);
-    return res.status(200).send(Buffer.from(file.rows[0].data, 'base64'));
+    res.setHeader('Content-Disposition', `${q.get('download') === '1' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(row.name)}`);
+    return res.status(200).send(Buffer.from(usePreview ? row.preview : row.data, 'base64'));
   }
 
   if (first === 'photo' && second) {
