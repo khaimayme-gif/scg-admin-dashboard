@@ -480,6 +480,15 @@ function ensureSchema() {
         ADD COLUMN IF NOT EXISTS phone TEXT,
         ADD COLUMN IF NOT EXISTS address1 TEXT,
         ADD COLUMN IF NOT EXISTS address2 TEXT`)).then(() => pool.query(`
+      CREATE TABLE IF NOT EXISTS customer_name_history (
+        id SERIAL PRIMARY KEY,
+        country TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        from_key TEXT NOT NULL,
+        old_name TEXT NOT NULL,
+        new_name TEXT NOT NULL,
+        changed_on DATE NOT NULL DEFAULT CURRENT_DATE
+      )`)).then(() => pool.query(`
       CREATE TABLE IF NOT EXISTS customer_names (
         country TEXT NOT NULL,
         kind TEXT NOT NULL,

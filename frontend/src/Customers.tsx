@@ -19,7 +19,11 @@ interface Pair {
   anniversary: string;
   senderBirthday: string;
   recipientBirthday: string;
+  senderNameHistory: NameChange[];
+  recipientNameHistory: NameChange[];
 }
+
+interface NameChange { from: string; to: string; date: string }
 
 interface OrderRow {
   id: number;
@@ -33,6 +37,10 @@ interface OrderRow {
 }
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
+const formerNames = (p: Pair) =>
+  [...p.senderNameHistory, ...p.recipientNameHistory].map((h) => h.from).join(' ');
+const historyText = (h: NameChange[]) =>
+  h.map((c) => `${c.from} → ${c.to} (${new Date(`${c.date}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })})`).join(', ');
 const pairId = (p: Pair) => `${p.countryKey}|${p.senderKey}|${p.recipientKey}`;
 const monthLabel = (ym: string) => {
   const [y, m] = ym.split('-').map(Number);
@@ -146,7 +154,7 @@ export default function Customers() {
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return pairs
-      .filter((p) => !q || `${p.sender} ${p.recipient} ${p.note}`.toLowerCase().includes(q))
+      .filter((p) => !q || `${p.sender} ${p.recipient} ${p.note} ${formerNames(p)}`.toLowerCase().includes(q))
       .sort((a, b) => (a.lastOrder < b.lastOrder ? 1 : a.lastOrder > b.lastOrder ? -1 : a.sender.localeCompare(b.sender)));
   }, [pairs, search]);
 
@@ -196,10 +204,10 @@ export default function Customers() {
     }
     // Renaming goes last: it changes the person's key, and the things saved above follow it.
     if (ok && p.recipientKey && nameDraft.trim() && nameDraft.trim() !== p.recipient) {
-      ok = await post('/customers/rename', { country: p.country, kind: 'recipient', fromKey: p.recipientKey, name: nameDraft }, 'Could not rename.');
+      ok = await post('/customers/rename', { country: p.country, kind: 'recipient', fromKey: p.recipientKey, oldName: p.recipient, name: nameDraft }, 'Could not rename.');
     }
     if (ok && senderNameDraft.trim() && senderNameDraft.trim() !== p.sender) {
-      ok = await post('/customers/rename', { country: p.country, kind: 'sender', fromKey: p.senderKey, name: senderNameDraft }, 'Could not rename.');
+      ok = await post('/customers/rename', { country: p.country, kind: 'sender', fromKey: p.senderKey, oldName: p.sender, name: senderNameDraft }, 'Could not rename.');
     }
     if (ok && (senderNameDraft.trim() !== p.sender || (p.recipientKey && nameDraft.trim() !== p.recipient))) setOpenId(null);
     if (ok) load();
@@ -353,7 +361,7 @@ export default function Customers() {
                           <tr>
                             <td>
                               <span className="cell-main">{p.sender} → {p.recipient || '(no recipient)'}</span>
-                              <span className="cell-sub">{p.country}{p.note ? ` · ${p.note}` : ''}</span>
+                              <span className="cell-sub">{p.country}{formerNames(p) ? ` · formerly ${[...new Set([...p.senderNameHistory, ...p.recipientNameHistory].map((h) => h.from))].join(', ')}` : ''}{p.note ? ` · ${p.note}` : ''}</span>
                             </td>
                             <td className="num-col">{p.orders}</td>
                             <td className="num-col">{fmt(p.totalThb)}</td>
@@ -372,6 +380,7 @@ export default function Customers() {
                                     <div className="order-field">
                                       <label>Sender name</label>
                                       <input type="text" className="item-input" value={senderNameDraft} onChange={(e) => setSenderNameDraft(e.target.value)} />
+                                      {p.senderNameHistory.length > 0 && <span className="cell-sub">Name history: {historyText(p.senderNameHistory)}</span>}
                                     </div>
                                     <div className="order-field">
                                       <label>Recipient name</label>
@@ -380,6 +389,7 @@ export default function Customers() {
                                       ) : (
                                         <span className="cell-sub">No recipient on these orders</span>
                                       )}
+                                      {p.recipientNameHistory.length > 0 && <span className="cell-sub">Name history: {historyText(p.recipientNameHistory)}</span>}
                                     </div>
                                     {p.recipientKey && (
                                       <>
