@@ -488,6 +488,22 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
     return [...seen.values()];
   }, [orders, customerPairs, form.customerName, form.country, lockedCountry]);
 
+  // Senders already in the system for this country (the Customers page spelling first), A to Z.
+  const knownSenders = useMemo(() => {
+    const country = normName(lockedCountry ?? form.country);
+    const seen = new Map<string, string>();
+    for (const p of customerPairs) {
+      if (country && p.countryKey !== country) continue;
+      if (!seen.has(normName(p.sender))) seen.set(normName(p.sender), p.sender);
+    }
+    for (const o of orders) {
+      if (country && normName(o.country) !== country) continue;
+      const name = o.customer_name.trim();
+      if (name && !seen.has(normName(name))) seen.set(normName(name), name);
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  }, [orders, customerPairs, form.country, lockedCountry]);
+
   const changeRecipient = (value: string) => {
     const known = knownRecipients.find((k) => normName(k.name) === normName(value));
     setForm((prev) => ({
@@ -759,16 +775,20 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
               <p className="stat-sub order-origin">From quotation {form.quoteNo}. Fill in the delivery details, then save.</p>
             )}
 
+            <datalist id="order-known-senders">
+              {knownSenders.map((n) => (<option key={n} value={n} />))}
+            </datalist>
             <datalist id="order-known-recipients">
               {knownRecipients.map((k) => (<option key={k.name} value={k.name} />))}
             </datalist>
             <div className="order-form-grid">
               <div className="order-field">
-                <label>Customer</label>
+                <label>Sender name</label>
                 <input
                   type="text"
                   className="item-input"
-                  placeholder="Customer name"
+                  list="order-known-senders"
+                  placeholder="Pick a sender or type a new one"
                   value={form.customerName}
                   onChange={(e) => update('customerName', e.target.value)}
                 />
