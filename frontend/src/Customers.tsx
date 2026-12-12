@@ -13,8 +13,12 @@ interface Pair {
   firstOrder: string;
   lastOrder: string;
   phone: string;
-  address: string;
+  address1: string;
+  address2: string;
   note: string;
+  anniversary: string;
+  senderBirthday: string;
+  recipientBirthday: string;
 }
 
 interface OrderRow {
@@ -84,6 +88,13 @@ export default function Customers() {
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
+  const [annivDraft, setAnnivDraft] = useState('');
+  const [nameDraft, setNameDraft] = useState('');
+  const [phoneDraft, setPhoneDraft] = useState('');
+  const [addr1Draft, setAddr1Draft] = useState('');
+  const [addr2Draft, setAddr2Draft] = useState('');
+  const [senderBdayDraft, setSenderBdayDraft] = useState('');
+  const [recipientBdayDraft, setRecipientBdayDraft] = useState('');
   const [mergeSender, setMergeSender] = useState('');
   const [mergeRecipient, setMergeRecipient] = useState('');
 
@@ -142,6 +153,13 @@ export default function Customers() {
     if (openId === pairId(p)) { setOpenId(null); return; }
     setOpenId(pairId(p));
     setNoteDraft(p.note);
+    setAnnivDraft(p.anniversary);
+    setNameDraft(p.recipient);
+    setPhoneDraft(p.phone);
+    setAddr1Draft(p.address1);
+    setAddr2Draft(p.address2);
+    setSenderBdayDraft(p.senderBirthday);
+    setRecipientBdayDraft(p.recipientBirthday);
     setMergeSender('');
     setMergeRecipient('');
   };
@@ -158,9 +176,55 @@ export default function Customers() {
     }
   };
 
-  const saveNote = async (p: Pair) => {
-    if (await post('/customers/note', { country: p.country, senderKey: p.senderKey, recipientKey: p.recipientKey, note: noteDraft }, 'Could not save the note.')) load();
+  // Has anything in the Details row been edited? 'note' = the fields saved on the pair itself.
+  const changed = (p: Pair, part: 'note' | 'all') =>
+    noteDraft.trim() !== p.note || annivDraft !== p.anniversary || phoneDraft.trim() !== p.phone || addr1Draft.trim() !== p.address1 || addr2Draft.trim() !== p.address2 ||
+    (part === 'all' && (senderBdayDraft !== p.senderBirthday || recipientBdayDraft !== p.recipientBirthday || (!!p.recipientKey && nameDraft.trim() !== '' && nameDraft.trim() !== p.recipient)));
+
+  const saveDetails = async (p: Pair) => {
+    let ok = true;
+    if (changed(p, 'note')) {
+      ok = await post('/customers/note', {
+        country: p.country, senderKey: p.senderKey, recipientKey: p.recipientKey, note: noteDraft, anniversary: annivDraft || null,
+        phone: phoneDraft, address1: addr1Draft, address2: addr2Draft,
+      }, 'Could not save.');
+    }
+    if (ok && senderBdayDraft !== p.senderBirthday) {
+      ok = await post('/customers/birthday', { country: p.country, kind: 'sender', key: p.senderKey, birthday: senderBdayDraft || null }, 'Could not save the birthday.');
+    }
+    if (ok && p.recipientKey && recipientBdayDraft !== p.recipientBirthday) {
+      ok = await post('/customers/birthday', { country: p.country, kind: 'recipient', key: p.recipientKey, birthday: recipientBdayDraft || null }, 'Could not save the birthday.');
+    }
+    // Renaming goes last: it changes the person's key, and the things saved above follow it.
+    if (ok && p.recipientKey && nameDraft.trim() && nameDraft.trim() !== p.recipient) {
+      ok = await post('/customers/rename', { country: p.country, kind: 'recipient', fromKey: p.recipientKey, name: nameDraft }, 'Could not rename.');
+      if (ok) setOpenId(null);
+    }
+    if (ok) load();
   };
+
+  // Birthdays and anniversaries coming up in the next 30 days (the year is ignored).
+  const upcoming = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const list: { id: string; text: string; kind: string; date: Date; days: number }[] = [];
+    const seen = new Set<string>();
+    const add = (id: string, text: string, kind: string, iso: string) => {
+      if (!iso || seen.has(id)) return;
+      seen.add(id);
+      const [, m, d] = iso.split('-').map(Number);
+      let next = new Date(today.getFullYear(), m - 1, d);
+      if (next < today) next = new Date(today.getFullYear() + 1, m - 1, d);
+      const days = Math.round((next.getTime() - today.getTime()) / 86400000);
+      if (days <= 30) list.push({ id, text, kind, date: next, days });
+    };
+    for (const p of pairs) {
+      add(`s|${p.countryKey}|${p.senderKey}`, p.sender, 'Birthday', p.senderBirthday);
+      if (p.recipientKey) add(`r|${p.countryKey}|${p.recipientKey}`, p.recipient, 'Birthday', p.recipientBirthday);
+      add(`a|${pairId(p)}`, `${p.sender} & ${p.recipient || '?'}`, 'Anniversary', p.anniversary);
+    }
+    return list.sort((a, b) => a.days - b.days);
+  }, [pairs]);
 
   const merge = async (p: Pair, kind: 'sender' | 'recipient', intoKey: string) => {
     const fromName = kind === 'sender' ? p.sender : p.recipient;
@@ -238,6 +302,21 @@ export default function Customers() {
             </>
           )}
 
+          {upcoming.length > 0 && (
+            <div className="calc-panel">
+              <h2 className="panel-label">Coming up in the next 30 days</h2>
+              <ul className="customers-upcoming">
+                {upcoming.map((u) => (
+                  <li key={u.id}>
+                    <span className="customers-rank-name">{u.kind === 'Birthday' ? '🎂' : '💞'} {u.text}</span>
+                    <span className="cell-sub">{u.kind} · {u.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+                    <span className="customers-rank-val">{u.days === 0 ? 'Today' : u.days === 1 ? 'Tomorrow' : `in ${u.days} days`}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="calc-panel">
             <div className="dash-panel-head">
               <h2 className="panel-label">Sender → recipient pairs ({shown.length})</h2>
@@ -289,9 +368,27 @@ export default function Customers() {
                                 <div className="order-detail">
                                   <dl className="detail-grid">
                                     <div><dt>First order</dt><dd>{p.firstOrder}</dd></div>
-                                    <div><dt>Recipient phone</dt><dd>{p.phone || '—'}</dd></div>
-                                    <div className="detail-wide"><dt>Recipient address</dt><dd>{p.address || '—'}</dd></div>
                                   </dl>
+                                  {p.recipientKey && (
+                                    <div className="order-form-grid">
+                                      <div className="order-field">
+                                        <label>Recipient name</label>
+                                        <input type="text" className="item-input" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} />
+                                      </div>
+                                      <div className="order-field">
+                                        <label>Recipient phone</label>
+                                        <input type="tel" className="item-input" value={phoneDraft} onChange={(e) => setPhoneDraft(e.target.value)} />
+                                      </div>
+                                      <div className="order-field order-field-wide">
+                                        <label>Address (1)</label>
+                                        <textarea className="item-input order-address-input" rows={3} value={addr1Draft} onChange={(e) => setAddr1Draft(e.target.value)} />
+                                      </div>
+                                      <div className="order-field order-field-wide">
+                                        <label>Address (2)</label>
+                                        <textarea className="item-input order-address-input" rows={3} placeholder="Another address for this recipient (optional)" value={addr2Draft} onChange={(e) => setAddr2Draft(e.target.value)} />
+                                      </div>
+                                    </div>
+                                  )}
                                   <div className="order-field">
                                     <label>Note (only you see it)</label>
                                     <input
@@ -302,8 +399,30 @@ export default function Customers() {
                                       onChange={(e) => setNoteDraft(e.target.value)}
                                     />
                                   </div>
+                                  <div className="order-form-grid">
+                                    <div className="order-field">
+                                      <label>Anniversary (this pair)</label>
+                                      <input type="date" className="item-input" value={annivDraft} onChange={(e) => setAnnivDraft(e.target.value)} />
+                                    </div>
+                                    <div className="order-field">
+                                      <label>{p.sender}'s birthday</label>
+                                      <input type="date" className="item-input" value={senderBdayDraft} onChange={(e) => setSenderBdayDraft(e.target.value)} />
+                                    </div>
+                                    {p.recipientKey && (
+                                      <div className="order-field">
+                                        <label>{p.recipient}'s birthday</label>
+                                        <input type="date" className="item-input" value={recipientBdayDraft} onChange={(e) => setRecipientBdayDraft(e.target.value)} />
+                                      </div>
+                                    )}
+                                  </div>
                                   <div className="detail-actions">
-                                    <button className="save-btn" onClick={() => saveNote(p)} disabled={noteDraft.trim() === p.note}>Save note</button>
+                                    <button
+                                      className="save-btn"
+                                      onClick={() => saveDetails(p)}
+                                      disabled={!changed(p, 'all')}
+                                    >
+                                      Save
+                                    </button>
                                   </div>
                                   <h3 className="order-subheading">Same person spelled two ways?</h3>
                                   <div className="customers-merge">

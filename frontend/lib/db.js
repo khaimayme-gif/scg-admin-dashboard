@@ -476,6 +476,24 @@ function ensureSchema() {
         note TEXT NOT NULL,
         PRIMARY KEY (country, sender_key, recipient_key)
       )`)).then(() => pool.query(`
+      ALTER TABLE customer_notes ADD COLUMN IF NOT EXISTS anniversary DATE,
+        ADD COLUMN IF NOT EXISTS phone TEXT,
+        ADD COLUMN IF NOT EXISTS address1 TEXT,
+        ADD COLUMN IF NOT EXISTS address2 TEXT`)).then(() => pool.query(`
+      CREATE TABLE IF NOT EXISTS customer_names (
+        country TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        person_key TEXT NOT NULL,
+        name TEXT NOT NULL,
+        PRIMARY KEY (country, kind, person_key)
+      )`)).then(() => pool.query(`
+      CREATE TABLE IF NOT EXISTS customer_birthdays (
+        country TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        person_key TEXT NOT NULL,
+        birthday DATE NOT NULL,
+        PRIMARY KEY (country, kind, person_key)
+      )`)).then(() => pool.query(`
       CREATE TABLE IF NOT EXISTS customer_merges (
         country TEXT NOT NULL,
         kind TEXT NOT NULL,

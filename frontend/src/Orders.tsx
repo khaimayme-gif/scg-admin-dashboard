@@ -303,6 +303,7 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
   const [orders, setOrders] = useState<Order[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+  const [customerPairs, setCustomerPairs] = useState<{ countryKey: string; senderKey: string; sender: string; recipientKey: string; recipient: string; phone: string; address1: string }[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [form, setForm] = useState<FormState>(emptyForm());
@@ -379,10 +380,12 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
     Promise.all([
       apiFetch('/orders').then((res) => res.json()),
       apiFetch('/orders/stats').then((res) => res.json()),
+      apiFetch('/customers').then((res) => (res.ok ? res.json() : { pairs: [] })).catch(() => ({ pairs: [] })),
     ])
-      .then(([orderRows, statsData]) => {
+      .then(([orderRows, statsData, customerData]) => {
         setOrders(orderRows);
         setStats(statsData);
+        setCustomerPairs(Array.isArray(customerData.pairs) ? customerData.pairs : []);
       })
       .catch(() => {
         // a 401 has already sent us back to login
@@ -466,29 +469,32 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
   // Recipients this sender has sent to before (same country, names compared ignoring capitals and
   // extra spaces), newest first. Picking one fills in the phone and address we already know.
   const normName = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
+  // What is saved on the Customers page (renamed names, edited phone and address) wins over what
+  // an older order says.
   const knownRecipients = useMemo(() => {
     const sender = normName(form.customerName);
     const country = normName(lockedCountry ?? form.country);
     if (!sender) return [];
-    const seen = new Map<string, Order>();
+    const seen = new Map<string, { name: string; phone: string; address: string }>();
+    for (const p of customerPairs) {
+      if (!p.recipientKey || p.countryKey !== country || (p.senderKey !== sender && normName(p.sender) !== sender)) continue;
+      if (!seen.has(normName(p.recipient))) seen.set(normName(p.recipient), { name: p.recipient, phone: p.phone, address: p.address1 });
+    }
     for (const o of [...orders].sort((a, b) => b.id - a.id)) {
       const name = (o.recipient ?? '').trim();
       if (!name || normName(o.customer_name) !== sender || normName(o.country) !== country) continue;
-      if (!seen.has(normName(name))) seen.set(normName(name), o);
+      if (!seen.has(normName(name))) seen.set(normName(name), { name, phone: o.recipient_phone ?? '', address: o.delivery_address ?? '' });
     }
     return [...seen.values()];
-  }, [orders, form.customerName, form.country, lockedCountry]);
+  }, [orders, customerPairs, form.customerName, form.country, lockedCountry]);
 
   const changeRecipient = (value: string) => {
-    const known = knownRecipients.find((o) => normName(o.recipient ?? '') === normName(value));
+    const known = knownRecipients.find((k) => normName(k.name) === normName(value));
     setForm((prev) => ({
       ...prev,
       recipient: value,
       ...(known && !prev.id
-        ? {
-            recipientPhone: prev.recipientPhone || known.recipient_phone || '',
-            deliveryAddress: prev.deliveryAddress || known.delivery_address || '',
-          }
+        ? { recipientPhone: prev.recipientPhone || known.phone, deliveryAddress: prev.deliveryAddress || known.address }
         : {}),
     }));
   };
@@ -754,7 +760,7 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
             )}
 
             <datalist id="order-known-recipients">
-              {knownRecipients.map((o) => (<option key={o.id} value={o.recipient ?? ''} />))}
+              {knownRecipients.map((k) => (<option key={k.name} value={k.name} />))}
             </datalist>
             <div className="order-form-grid">
               <div className="order-field">

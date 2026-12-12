@@ -1469,3 +1469,5 @@ body {
 .customers-search { max-width: 260px; }
 .customers-merge { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
 .customers-merge .item-input { flex: 1; min-width: 200px; }
+.customers-upcoming { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.customers-upcoming li { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: baseline; }
