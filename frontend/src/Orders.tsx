@@ -125,6 +125,11 @@ const CURRENCIES = ['THB', 'JPY', 'MMK'];
 const CHANNELS: Record<string, string> = { tiktok: 'TikTok', facebook: 'Facebook' };
 const COMMON_COUNTRIES = ['Japan', 'Thailand'];
 
+// Food orders (LINE MAN, GrabFood…): the customer orders food for a loved one through us and we
+// arrange it. We keep about this much on top of what the food costs.
+const FOOD_ITEM_NAME = 'Food delivery';
+const FOOD_PLATFORM_FEE = 100;
+
 const fmt = (n: number) => Math.round(n).toLocaleString();
 
 // The confirmation image shows a payment line. Orders are only confirmed after payment, so
@@ -304,6 +309,10 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [showForm, setShowForm] = useState(false);
+  // The short form for food orders. foodSellTouched: once the selling price is typed by hand, it
+  // stops following original + platform fee.
+  const [foodMode, setFoodMode] = useState(false);
+  const [foodSellTouched, setFoodSellTouched] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(todayLocal().slice(0, 7));
   const [view, setView] = useState<'monthly' | 'all'>('monthly');
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
@@ -454,7 +463,18 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
     });
   };
 
+  const updateFood = (key: 'price' | 'sellingPrice', value: string) => {
+    if (key === 'sellingPrice') setFoodSellTouched(true);
+    setForm((prev) => {
+      const line = { ...prev.items[0], [key]: value };
+      if (key === 'price' && !foodSellTouched) line.sellingPrice = value === '' ? '' : String((Number(value) || 0) + FOOD_PLATFORM_FEE);
+      const items = [line];
+      return { ...prev, items, sellingPrice: String(sellingSumOf(items)) };
+    });
+  };
+
   const startEdit = (order: Order) => {
+    setFoodMode(false);
     setFormError('');
     setForm(formFromOrder(order));
     setShowForm(true);
@@ -484,13 +504,28 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
     onIntentHandled?.();
   }, [intent, loading, orders, onIntentHandled]);
 
+  const openFood = () => {
+    setFormError('');
+    setFoodMode(true);
+    setFoodSellTouched(false);
+    setForm({
+      ...emptyForm(),
+      country: lockedCountry ?? 'Thailand',
+      deliveryDate: '',
+      items: [{ name: FOOD_ITEM_NAME, quantity: '1', price: '', sellingPrice: '', details: '' }],
+    });
+    setShowForm(true);
+  };
+
   const openNew = () => {
+    setFoodMode(false);
     setFormError('');
     setForm(emptyForm());
     setShowForm(true);
   };
 
   const closeForm = () => {
+    setFoodMode(false);
     setFormError('');
     setForm(emptyForm());
     setShowForm(false);
@@ -571,6 +606,7 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
       setSaving(false);
     }
     setForm(emptyForm());
+    setFoodMode(false);
     setShowForm(false);
     loadAll();
     if (andDownload) await downloadOrder(saved);
@@ -623,6 +659,7 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
           <button className="add-item-btn" onClick={printUpcoming} disabled={printing || loading}>
             {printing ? 'Preparing…' : 'Print upcoming orders'}
           </button>
+          <button className="add-item-btn" onClick={openFood}>Food order</button>
           <button className="new-order-btn" onClick={openNew}>New Order</button>
         </div>
       </header>
@@ -678,7 +715,7 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
           <div className="modal-card">
             <div className="modal-header">
               <h2 className="panel-label">
-                {form.id ? `Edit order ${form.orderNo ?? `#${form.id}`}` : 'New order'}
+                {form.id ? `Edit order ${form.orderNo ?? `#${form.id}`}` : foodMode ? 'New food order' : 'New order'}
               </h2>
               <button className="item-remove" onClick={closeForm} aria-label="Close">×</button>
             </div>
@@ -767,6 +804,34 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
               )}
             </div>
 
+            {foodMode && (
+              <>
+                <h3 className="order-subheading">Food delivery</h3>
+                <p className="stat-sub order-hint">
+                  Original is what we pay for the food and delivery in total. Selling fills in as original plus
+                  {' '}{FOOD_PLATFORM_FEE} {form.currency} platform fee; change it if this order's fee is different.
+                </p>
+                <div className="order-form-grid">
+                  <div className="order-field">
+                    <label>Currency</label>
+                    <select className="item-input" value={form.currency} onChange={(e) => update('currency', e.target.value)}>
+                      {CURRENCIES.map((c) => (<option key={c} value={c}>{c}</option>))}
+                    </select>
+                  </div>
+                  <div className="order-field">
+                    <label>Original ({form.currency})</label>
+                    <input type="number" min="0" className="item-input" placeholder="Food and delivery in total" value={form.items[0].price} onChange={(e) => updateFood('price', e.target.value)} />
+                  </div>
+                  <div className="order-field">
+                    <label>Selling ({form.currency})</label>
+                    <input type="number" min="0" className="item-input" placeholder="What the customer pays" value={form.items[0].sellingPrice} onChange={(e) => updateFood('sellingPrice', e.target.value)} />
+                    <span className="cell-sub">Platform fee we keep: {fmt(formRevenue)} {form.currency}</span>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {!foodMode && (<>
             <h3 className="order-subheading">Delivery</h3>
             <div className="order-form-grid">
               <div className="order-field">
@@ -951,15 +1016,19 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
               />
             </div>
 
+            </>)}
+
             {formError && <p className="error-text">{formError}</p>}
 
             <div className="order-form-actions">
               <button className="save-btn" onClick={() => handleSubmit(false)} disabled={saving}>
                 {saving ? 'Saving…' : form.id ? 'Update order' : 'Save order'}
               </button>
-              <button className="save-btn save-btn-secondary" onClick={() => handleSubmit(true)} disabled={saving}>
-                {form.id ? 'Update & download order details' : 'Save & download order details'}
-              </button>
+              {!foodMode && (
+                <button className="save-btn save-btn-secondary" onClick={() => handleSubmit(true)} disabled={saving}>
+                  {form.id ? 'Update & download order details' : 'Save & download order details'}
+                </button>
+              )}
               <button className="add-item-btn" onClick={closeForm}>Cancel</button>
             </div>
           </div>
