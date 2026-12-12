@@ -1,4 +1,4 @@
-import { useState, useEffect, Fragment } from 'react';
+import { useState, useEffect, useMemo, Fragment } from 'react';
 import { apiFetch, jsonBody } from './api';
 import { renderOrderPng } from './orderImage';
 import { downloadBlob } from './quotationImage';
@@ -463,6 +463,36 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
     });
   };
 
+  // Recipients this sender has sent to before (same country, names compared ignoring capitals and
+  // extra spaces), newest first. Picking one fills in the phone and address we already know.
+  const normName = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
+  const knownRecipients = useMemo(() => {
+    const sender = normName(form.customerName);
+    const country = normName(lockedCountry ?? form.country);
+    if (!sender) return [];
+    const seen = new Map<string, Order>();
+    for (const o of [...orders].sort((a, b) => b.id - a.id)) {
+      const name = (o.recipient ?? '').trim();
+      if (!name || normName(o.customer_name) !== sender || normName(o.country) !== country) continue;
+      if (!seen.has(normName(name))) seen.set(normName(name), o);
+    }
+    return [...seen.values()];
+  }, [orders, form.customerName, form.country, lockedCountry]);
+
+  const changeRecipient = (value: string) => {
+    const known = knownRecipients.find((o) => normName(o.recipient ?? '') === normName(value));
+    setForm((prev) => ({
+      ...prev,
+      recipient: value,
+      ...(known && !prev.id
+        ? {
+            recipientPhone: prev.recipientPhone || known.recipient_phone || '',
+            deliveryAddress: prev.deliveryAddress || known.delivery_address || '',
+          }
+        : {}),
+    }));
+  };
+
   const updateFood = (key: 'price' | 'sellingPrice', value: string) => {
     if (key === 'sellingPrice') setFoodSellTouched(true);
     setForm((prev) => {
@@ -723,6 +753,9 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
               <p className="stat-sub order-origin">From quotation {form.quoteNo}. Fill in the delivery details, then save.</p>
             )}
 
+            <datalist id="order-known-recipients">
+              {knownRecipients.map((o) => (<option key={o.id} value={o.recipient ?? ''} />))}
+            </datalist>
             <div className="order-form-grid">
               <div className="order-field">
                 <label>Customer</label>
@@ -813,6 +846,10 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
                 </p>
                 <div className="order-form-grid">
                   <div className="order-field">
+                    <label>Recipient</label>
+                    <input type="text" className="item-input" list="order-known-recipients" placeholder={knownRecipients.length ? 'Pick or type the recipient' : "Recipient's name"} value={form.recipient} onChange={(e) => changeRecipient(e.target.value)} />
+                  </div>
+                  <div className="order-field">
                     <label>Currency</label>
                     <select className="item-input" value={form.currency} onChange={(e) => update('currency', e.target.value)}>
                       {CURRENCIES.map((c) => (<option key={c} value={c}>{c}</option>))}
@@ -839,9 +876,10 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
                 <input
                   type="text"
                   className="item-input"
-                  placeholder="Recipient's name"
+                  list="order-known-recipients"
+                  placeholder={knownRecipients.length ? 'Pick one you sent to before, or type' : "Recipient's name"}
                   value={form.recipient}
-                  onChange={(e) => update('recipient', e.target.value)}
+                  onChange={(e) => changeRecipient(e.target.value)}
                 />
               </div>
               <div className="order-field">

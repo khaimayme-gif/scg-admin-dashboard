@@ -1457,3 +1457,15 @@ body {
 .order-profit.order-converted { font-size: 22px; font-weight: 700; color: var(--pink); }
 
 .rate-note { color: var(--muted); font-size: 12px; margin-left: 8px; white-space: nowrap; }
+
+/* Customers page */
+.customers-tops { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 20px; }
+.customers-top { margin-bottom: 0; }
+.customers-rank { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.customers-rank li { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: baseline; }
+.customers-rank-n { color: var(--muted); font-size: 13px; }
+.customers-rank-name { overflow-wrap: anywhere; }
+.customers-rank-val { font-weight: 600; white-space: nowrap; }
+.customers-search { max-width: 260px; }
+.customers-merge { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.customers-merge .item-input { flex: 1; min-width: 200px; }
