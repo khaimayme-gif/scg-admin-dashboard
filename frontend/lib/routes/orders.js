@@ -130,7 +130,7 @@ module.exports = async (req, res, [first, second]) => {
   if (first === 'save' && req.method === 'POST') {
     const {
       id, customerName, country, channel, orderDate, status, currency, sellingPrice, items, notes,
-      recipient, recipientPhone, deliveryDate, deliveryAddress, deliveryNote, quotationId, amountPaid,
+      recipient, recipientPhone, deliveryDate, deliveryAddress, deliveryNote, quotationId, amountPaid, boardStage,
     } = req.body || {};
     // A Japan or Thai admin can only work with their own country's orders: the country is fixed, whatever was sent.
     const orderCountry = scopeLabel ?? country;
@@ -247,10 +247,11 @@ module.exports = async (req, res, [first, second]) => {
         `INSERT INTO orders (customer_name, country, channel, order_date, status, currency,
                              selling_price, cost, revenue, items_json, notes,
                              recipient, recipient_phone, delivery_date, delivery_address, delivery_note,
-                             order_no, quotation_id, amount_paid)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+                             order_no, quotation_id, amount_paid, board_stage)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
          RETURNING ${ORDER_COLUMNS}`,
-        [...values, orderNo, linkedQuotation, paid]
+        // A new order starts on the board's To do column; a food order is sent as already Delivered.
+        [...values, orderNo, linkedQuotation, paid, boardStage === 'done' ? 'done' : 'todo']
       );
       await client.query('COMMIT');
       return res.status(200).json(parse(result.rows[0]));
