@@ -645,6 +645,8 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
         deliveryAddress: form.deliveryAddress,
         deliveryNote: form.deliveryNote,
         amountPaid: form.status === 'partially_paid' ? Number(form.amountPaid) || 0 : undefined,
+        // A food order is handled by the delivery app, so it goes straight to Delivered on So Chic Board.
+        boardStage: foodMode && !form.id ? 'done' : undefined,
       }));
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
