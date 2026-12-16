@@ -357,12 +357,13 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
 
   // The feltboard printout: orders from today on that are not delivered yet, soonest first.
   const printUpcoming = async () => {
+    // Every order whose delivery date is today or later, whatever its place on So Chic Board.
     const today = todayLocal();
     const upcoming = orders
-      .filter((o) => o.delivery_date && o.delivery_date >= today && o.status !== 'cancelled' && o.board_stage !== 'done' && o.board_stage !== 'closed')
+      .filter((o) => o.delivery_date && o.delivery_date >= today && o.status !== 'cancelled')
       .sort((a, b) => (a.delivery_date! < b.delivery_date! ? -1 : a.delivery_date! > b.delivery_date! ? 1 : a.id - b.id));
     if (upcoming.length === 0) {
-      window.alert('There are no upcoming orders to print. Orders need a delivery date from today on and must not be done yet.');
+      window.alert('There are no upcoming orders to print. Orders need a delivery date of today or later.');
       return;
     }
     setPrinting(true);
