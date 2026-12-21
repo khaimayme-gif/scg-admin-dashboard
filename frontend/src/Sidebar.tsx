@@ -30,6 +30,7 @@ const MODULES: Module[] = [
   { id: 'orders', label: 'Orders', ready: true },
   { id: 'customers', label: 'Customers', ready: true },
   { id: 'assets', label: 'Assets', ready: true },
+  { id: 'social', label: 'Social', ready: true },
   { id: 'feedback', label: 'Customer Feedback', ready: true },
   { id: 'qr', label: 'QR Code Generator', ready: true },
   { id: 'lovenotes', label: 'Love Notes', ready: true },

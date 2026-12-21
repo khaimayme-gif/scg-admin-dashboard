@@ -18,6 +18,7 @@ import LoveNotes from './LoveNotes';
 import Calendar from './Calendar';
 import Customers from './Customers';
 import Assets from './Assets';
+import Social from './Social';
 import type { QrNoteIntent } from './QrNotes';
 import Websites from './Websites';
 import SiteRequests from './SiteRequests';
@@ -136,6 +137,7 @@ export default function App() {
         )}
         {page === 'calendar' && <Calendar onOpenOrder={handleOpenOrder} />}
         {page === 'assets' && <Assets />}
+        {page === 'social' && <Social />}
         {page === 'customers' && <Customers onOpenOrder={handleOpenOrder} />}
         {page === 'feedback' && <Feedback />}
         {page === 'qrnotes' && <QrNotes intent={qrNoteIntent} onIntentHandled={() => setQrNoteIntent(null)} />}

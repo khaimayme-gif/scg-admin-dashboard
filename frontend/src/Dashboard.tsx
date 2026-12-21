@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { apiFetch } from './api';
+import { SocialSummary } from './SocialSummary';
 import { useRole, lockedCountryOf } from './role';
 
 interface OrderItem {
@@ -385,6 +386,8 @@ export default function Dashboard({ onOpenOrder }: DashboardProps) {
             )}
             <p className="stat-sub dash-foot">{chartNote}</p>
           </section>
+
+          <SocialSummary />
 
           <section className="calc-panel dash-panel">
             <div className="dash-panel-head">

@@ -480,6 +480,27 @@ function ensureSchema() {
         ADD COLUMN IF NOT EXISTS phone TEXT,
         ADD COLUMN IF NOT EXISTS address1 TEXT,
         ADD COLUMN IF NOT EXISTS address2 TEXT`)).then(() => pool.query(`
+      CREATE TABLE IF NOT EXISTS social_platforms (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      )`)).then(() => pool.query(`
+      CREATE TABLE IF NOT EXISTS social_followers (
+        id SERIAL PRIMARY KEY,
+        platform_id INTEGER NOT NULL REFERENCES social_platforms (id),
+        followers INTEGER NOT NULL,
+        recorded_on DATE NOT NULL,
+        created_by TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE (platform_id, recorded_on)
+      )`)).then(() => pool.query(`
+      -- One time: the three platforms to start with.
+      WITH flag AS (
+        INSERT INTO schema_flags (name) VALUES ('social_seed_v1') ON CONFLICT DO NOTHING RETURNING 1
+      )
+      INSERT INTO social_platforms (name, sort_order)
+      SELECT v.name, v.ord FROM (VALUES ('TikTok', 1), ('Facebook', 2), ('Instagram', 3)) AS v(name, ord)
+      WHERE EXISTS (SELECT 1 FROM flag)`)).then(() => pool.query(`
       CREATE TABLE IF NOT EXISTS asset_folders (
         id SERIAL PRIMARY KEY,
         name TEXT NOT NULL,
