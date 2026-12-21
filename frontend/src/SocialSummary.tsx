@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from './api';
-import { changeOf, fmtDate, fmtNum, isDue, latestOf, signed, totalChange, totalFollowers } from './socialData';
+import { changeOf, fmtDate, fmtNum, isDue, latestOf, likesChangeOf, likesOf, signed, totalChange, totalFollowers } from './socialData';
 import type { SocialPlatform } from './socialData';
 
 // The Social panel on the Dashboard: total followers and where each platform stands.
@@ -33,7 +33,7 @@ export function SocialSummary() {
           return (
             <li key={p.id}>
               <span className="social-summary-name">{p.name}</span>
-              <span className="social-summary-count">{last ? `${fmtNum(last.followers)} followers` : 'No count yet'}</span>
+              <span className="social-summary-count">{last ? `${fmtNum(last.followers)} followers` : 'No count yet'}{likesOf(p) !== null && <span className="cell-sub"> · {fmtNum(likesOf(p)!)} likes{likesChangeOf(p) !== null ? ` (${signed(likesChangeOf(p)!)})` : ''}</span>}</span>
               <span className={`social-change ${diff === null ? '' : diff >= 0 ? 'is-up' : 'is-down'}`}>{diff === null ? '' : signed(diff)}</span>
               <span className="cell-sub">{last ? `Updated ${fmtDate(last.date)}` : ''}{isDue(p) ? <span className="social-due"> · Update due</span> : null}</span>
             </li>

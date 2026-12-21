@@ -1,15 +1,17 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { apiFetch, apiJson, jsonBody } from './api';
 import {
-  changeOf, fmtDate, fmtNum, isDue, latestOf, signed, todayIso, totalChange, totalFollowers,
+  changeOf, fmtDate, fmtNum, isDue, latestOf, likesChangeOf, likesOf, signed, todayIso, totalChange, totalFollowers,
 } from './socialData';
 import type { SocialPlatform } from './socialData';
 
-interface EditState { platformId: number; entryId: number | null; followers: string; date: string }
+interface EditState { platformId: number; entryId: number | null; followers: string; likes: string; date: string }
 
 // A simple line chart of one platform's follower count over time.
-function Chart({ platform }: { platform: SocialPlatform }) {
-  const pts = platform.history;
+function Chart({ platform, metric }: { platform: SocialPlatform; metric: 'followers' | 'likes' }) {
+  const pts = (metric === 'likes'
+    ? platform.history.filter((e) => e.likes !== null).map((e) => ({ ...e, followers: e.likes as number }))
+    : platform.history);
   if (pts.length < 2) return <p className="empty-state">Add at least two updates to see the chart.</p>;
   const W = 640, H = 220, PX = 46, PY = 24;
   const values = pts.map((p) => p.followers);
@@ -21,7 +23,7 @@ function Chart({ platform }: { platform: SocialPlatform }) {
   const y = (v: number) => H - PY - ((v - lo) / span) * (H - PY * 2);
   const path = pts.map((p) => `${x(p.date)},${y(p.followers)}`).join(' ');
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="social-chart" role="img" aria-label={`${platform.name} followers over time`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="social-chart" role="img" aria-label={`${platform.name} ${metric} over time`}>
       <line x1={PX} y1={H - PY} x2={W - PX} y2={H - PY} stroke="#EADDE0" />
       <polyline points={path} fill="none" stroke="#D9577B" strokeWidth="2.5" strokeLinejoin="round" />
       {pts.map((p) => <circle key={p.id} cx={x(p.date)} cy={y(p.followers)} r="3.5" fill="#D9577B" />)}
@@ -41,6 +43,7 @@ export default function Social() {
   const [saving, setSaving] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
   const [chartId, setChartId] = useState<number | null>(null);
+  const [metric, setMetric] = useState<'followers' | 'likes'>('followers');
 
   const load = useCallback(async () => {
     try {
@@ -90,7 +93,13 @@ export default function Social() {
       return;
     }
     setSaving(true);
-    const ok = await post('/social/entry', { platformId: edit.platformId, followers, date: edit.date, id: edit.entryId ?? undefined }, 'Could not save.');
+    const likes = edit.likes.trim() === '' ? null : Number(edit.likes);
+    if (likes !== null && (!Number.isInteger(likes) || likes < 0)) {
+      setError('Type the number of likes (a whole number).');
+      setSaving(false);
+      return;
+    }
+    const ok = await post('/social/entry', { platformId: edit.platformId, followers, likes, date: edit.date, id: edit.entryId ?? undefined }, 'Could not save.');
     setSaving(false);
     if (ok) { setEdit(null); load(); }
   };
@@ -158,14 +167,19 @@ export default function Social() {
                         <Fragment key={p.id}>
                           <tr>
                             <td><span className="cell-main">{p.name}</span></td>
-                            <td className="num-col">{last ? `${fmtNum(last.followers)} followers` : '—'}</td>
+                            <td className="num-col">
+                              {last ? `${fmtNum(last.followers)} followers` : '—'}
+                              {likesOf(p) !== null && (
+                                <span className="cell-sub">{fmtNum(likesOf(p)!)} likes{likesChangeOf(p) !== null ? ` (${signed(likesChangeOf(p)!)})` : ''}</span>
+                              )}
+                            </td>
                             <td className={`num-col social-change ${diff === null ? '' : diff >= 0 ? 'is-up' : 'is-down'}`}>{diff === null ? '—' : signed(diff)}</td>
                             <td>
                               {last ? fmtDate(last.date) : 'Not recorded yet'}
                               {isDue(p) && <span className="social-due-tag">Update due</span>}
                             </td>
                             <td className="row-action-cell social-actions">
-                              <button className="save-btn" onClick={() => setEdit({ platformId: p.id, entryId: null, followers: last ? String(last.followers) : '', date: todayIso() })}>Update</button>
+                              <button className="save-btn" onClick={() => setEdit({ platformId: p.id, entryId: null, followers: last ? String(last.followers) : '', likes: last?.likes != null ? String(last.likes) : '', date: todayIso() })}>Update</button>
                               <button className={`details-btn ${isOpen ? 'is-open' : ''}`} onClick={() => setOpenId(isOpen ? null : p.id)} aria-expanded={isOpen}>
                                 History<span className="details-caret" aria-hidden="true">▾</span>
                               </button>
@@ -179,7 +193,7 @@ export default function Social() {
                                     <p className="empty-state">No counts yet.</p>
                                   ) : (
                                     <table className="items-table social-history">
-                                      <thead><tr><th>Date</th><th className="num-col">Followers</th><th className="num-col">Change</th><th></th></tr></thead>
+                                      <thead><tr><th>Date</th><th className="num-col">Followers</th><th className="num-col">Change</th>{p.tracksLikes && <th className="num-col">Likes</th>}<th></th></tr></thead>
                                       <tbody>
                                         {[...p.history].reverse().map((e, i, arr) => {
                                           const before = arr[i + 1];
@@ -189,8 +203,9 @@ export default function Social() {
                                               <td>{fmtDate(e.date)}</td>
                                               <td className="num-col">{fmtNum(e.followers)}</td>
                                               <td className={`num-col social-change ${d === null ? '' : d >= 0 ? 'is-up' : 'is-down'}`}>{d === null ? '—' : signed(d)}</td>
+                                              {p.tracksLikes && <td className="num-col">{e.likes === null ? '—' : fmtNum(e.likes)}</td>}
                                               <td className="row-action-cell">
-                                                <button className="assets-link" onClick={() => setEdit({ platformId: p.id, entryId: e.id, followers: String(e.followers), date: e.date })}>Edit</button>
+                                                <button className="assets-link" onClick={() => setEdit({ platformId: p.id, entryId: e.id, followers: String(e.followers), likes: e.likes === null ? '' : String(e.likes), date: e.date })}>Edit</button>
                                                 <button className="assets-link danger-link" onClick={() => deleteEntry(e.id)}>Delete</button>
                                               </td>
                                             </tr>
@@ -219,11 +234,17 @@ export default function Social() {
             <div className="calc-panel">
               <div className="dash-panel-head">
                 <h2 className="panel-label">Followers over time</h2>
-                <select className="item-input month-select" value={chartPlatform.id} onChange={(e) => setChartId(Number(e.target.value))} aria-label="Platform">
+                {chartPlatform.tracksLikes && (
+                  <div className="view-toggle">
+                    <button className={`view-toggle-btn ${metric === 'followers' ? 'is-active' : ''}`} onClick={() => setMetric('followers')}>Followers</button>
+                    <button className={`view-toggle-btn ${metric === 'likes' ? 'is-active' : ''}`} onClick={() => setMetric('likes')}>Likes</button>
+                  </div>
+                )}
+                <select className="item-input month-select" value={chartPlatform.id} onChange={(e) => { setChartId(Number(e.target.value)); setMetric('followers'); }} aria-label="Platform">
                   {platforms.map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
                 </select>
               </div>
-              <Chart platform={chartPlatform} />
+              <Chart platform={chartPlatform} metric={chartPlatform.tracksLikes ? metric : 'followers'} />
             </div>
           )}
         </>
@@ -243,6 +264,12 @@ export default function Social() {
                 <label>Current followers</label>
                 <input type="number" min="0" className="item-input" autoFocus value={edit.followers} onChange={(e) => setEdit({ ...edit, followers: e.target.value })} />
               </div>
+              {platforms.find((p) => p.id === edit.platformId)?.tracksLikes && (
+                <div className="order-field">
+                  <label>Total likes (optional)</label>
+                  <input type="number" min="0" className="item-input" value={edit.likes} onChange={(e) => setEdit({ ...edit, likes: e.target.value })} />
+                </div>
+              )}
               <div className="order-field">
                 <label>Updated at</label>
                 <input type="date" className="item-input" value={edit.date} onChange={(e) => setEdit({ ...edit, date: e.target.value })} />

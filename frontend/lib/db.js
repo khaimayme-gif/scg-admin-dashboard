@@ -501,6 +501,12 @@ function ensureSchema() {
       INSERT INTO social_platforms (name, sort_order)
       SELECT v.name, v.ord FROM (VALUES ('TikTok', 1), ('Facebook', 2), ('Instagram', 3)) AS v(name, ord)
       WHERE EXISTS (SELECT 1 FROM flag)`)).then(() => pool.query(`
+      ALTER TABLE social_platforms ADD COLUMN IF NOT EXISTS tracks_likes BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS likes_flag BOOLEAN NOT NULL DEFAULT FALSE`)).then(() => pool.query(`
+      ALTER TABLE social_followers ADD COLUMN IF NOT EXISTS likes INTEGER`)).then(() => pool.query(`
+      -- One time: TikTok counts likes too (only TikTok). likes_flag marks the platforms already handled.
+      UPDATE social_platforms SET tracks_likes = TRUE, likes_flag = TRUE WHERE lower(name) = 'tiktok' AND NOT likes_flag`)).then(() => pool.query(`
+      UPDATE social_platforms SET likes_flag = TRUE WHERE NOT likes_flag`)).then(() => pool.query(`
       CREATE TABLE IF NOT EXISTS asset_folders (
         id SERIAL PRIMARY KEY,
         name TEXT NOT NULL,
