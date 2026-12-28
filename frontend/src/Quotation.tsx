@@ -97,6 +97,8 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
   const [rates, setRates] = useState<Rates | null>(null);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [history, setHistory] = useState<Quotation[]>([]);
+  // Senders already on the Customers page, so a returning customer can be picked from a list.
+  const [customerPairs, setCustomerPairs] = useState<{ countryKey: string; sender: string }[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -114,6 +116,22 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
       return next;
     });
 
+  // Known sender names for the chosen country (Customers page spelling first), A to Z.
+  const knownSenders = (() => {
+    const norm = (v: string) => v.trim().toLowerCase().replace(/\s+/g, ' ');
+    const country = norm(orderPlace);
+    const seen = new Map<string, string>();
+    for (const p of customerPairs) {
+      if (country && p.countryKey !== country) continue;
+      if (p.sender && !seen.has(norm(p.sender))) seen.set(norm(p.sender), p.sender);
+    }
+    for (const q of history) {
+      const name = q.customer_name.trim();
+      if (name && !seen.has(norm(name))) seen.set(norm(name), name);
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  })();
+
   // The newest saved quotation, shown as a card. history is sorted newest-first by the server.
   const lastQuotation = history[0] ?? null;
 
@@ -126,6 +144,10 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
 
   useEffect(() => {
     loadHistory();
+    apiFetch('/customers')
+      .then((res) => (res.ok ? res.json() : { pairs: [] }))
+      .then((data) => setCustomerPairs(Array.isArray(data.pairs) ? data.pairs : []))
+      .catch(() => {});
     // The item catalogs (Items page), so a line can be picked from them and fill its prices.
     Promise.all((['thailand', 'japan'] as const).map((c) =>
       apiFetch(`/items?country=${c}`)
@@ -385,10 +407,14 @@ export default function Quotation({ onMakeOrder }: QuotationProps) {
               <input
                 type="text"
                 className="item-input"
-                placeholder="Customer name"
+                list="quotation-known-senders"
+                placeholder={knownSenders.length ? 'Pick a customer or type a new one' : 'Customer name'}
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
               />
+              <datalist id="quotation-known-senders">
+                {knownSenders.map((n) => (<option key={n} value={n} />))}
+              </datalist>
             </div>
             <div className="order-field">
               <label>Channel</label>
