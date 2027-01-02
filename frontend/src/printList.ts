@@ -26,7 +26,7 @@ export interface PrintOrder {
   items: { name: string; quantity: number; details: string }[];
 }
 
-const FONT = "'Inter', 'Noto Sans Thai', 'Noto Sans JP', 'Noto Sans Myanmar', 'Myanmar Sangam MN', 'Thonburi', sans-serif";
+export const FONT = "'Inter', 'Noto Sans Thai', 'Noto Sans JP', 'Noto Sans Myanmar', 'Myanmar Sangam MN', 'Thonburi', sans-serif";
 
 const DPI = 200;
 const MM = DPI / 25.4;
@@ -61,7 +61,7 @@ const countryTag = (c: string) => (c.toLowerCase().includes('jap') ? 'JP' : c.to
 
 // Breaks text into lines that fit the width. Word breaks come from Intl.Segmenter, so Thai and
 // Myanmar text (which has no spaces) wraps at word boundaries too.
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+export function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
   const out: string[] = [];
   const seg = new Intl.Segmenter(undefined, { granularity: 'word' });
   for (const para of text.split(/\r?\n/)) {
@@ -233,7 +233,7 @@ function drawPage(orders: PrintOrder[], pageNo: number, pages: number, today: Da
   return canvas;
 }
 
-const toJpeg = (canvas: HTMLCanvasElement) =>
+export const toJpeg = (canvas: HTMLCanvasElement) =>
   new Promise<Uint8Array>((resolve, reject) =>
     canvas.toBlob(
       (b) => (b ? b.arrayBuffer().then((buf) => resolve(new Uint8Array(buf))) : reject(new Error('Could not draw the page'))),
@@ -243,7 +243,7 @@ const toJpeg = (canvas: HTMLCanvasElement) =>
   );
 
 // A PDF with one full-page JPEG per A4 page.
-function pdfFromJpegs(pages: { data: Uint8Array; w: number; h: number }[]): Blob {
+export function pdfFromJpegs(pages: { data: Uint8Array; w: number; h: number }[], pageW = 595.28, pageH = 841.89): Blob {
   const enc = new TextEncoder();
   const parts: Uint8Array[] = [];
   const offsets: number[] = [];
@@ -267,8 +267,8 @@ function pdfFromJpegs(pages: { data: Uint8Array; w: number; h: number }[]): Blob
   pages.forEach((p, i) => {
     const n = pageObj(i);
     obj(n);
-    put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>\nendobj\n`);
-    const content = 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
+    put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>\nendobj\n`);
+    const content = `q ${pageW} 0 0 ${pageH} 0 0 cm /Im0 Do Q`;
     obj(n + 1);
     put(`<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`);
     obj(n + 2);
