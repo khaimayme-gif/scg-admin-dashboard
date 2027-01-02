@@ -3,6 +3,8 @@ import { apiFetch, jsonBody } from './api';
 import { renderOrderPng } from './orderImage';
 import { downloadBlob } from './quotationImage';
 import { renderUpcomingOrdersPdf } from './printList';
+import { renderOrdersExportPdf, monthName } from './exportList';
+import type { ExportOrder } from './exportList';
 import { useRole, lockedCountryOf } from './role';
 
 interface OrderItem {
@@ -318,6 +320,11 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
   const [view, setView] = useState<'monthly' | 'all'>('monthly');
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [printing, setPrinting] = useState(false);
+  // Export to PDF: pick one month or every order.
+  const [showExport, setShowExport] = useState(false);
+  const [exportMode, setExportMode] = useState<'month' | 'all'>('month');
+  const [exportMonth, setExportMonth] = useState(todayLocal().slice(0, 7));
+  const [exporting, setExporting] = useState(false);
   const [printingId, setPrintingId] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
@@ -374,6 +381,49 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
       window.alert('Could not make the printout. Please try again.');
     } finally {
       setPrinting(false);
+    }
+  };
+
+  // Months are by delivery date. Orders without a delivery date only appear in the "all orders" export.
+  const exportMonths = Array.from(new Set([todayLocal().slice(0, 7), ...orders.map((o) => (o.delivery_date ?? '').slice(0, 7)).filter(Boolean)])).sort((a, b) => b.localeCompare(a));
+
+  const toExportOrder = (o: Order): ExportOrder => ({
+    orderNo: o.order_no ?? `#${o.id}`,
+    orderDate: o.order_date,
+    deliveryDate: o.delivery_date ?? '',
+    sender: o.customer_name,
+    recipient: o.recipient ?? '',
+    phone: o.recipient_phone ?? '',
+    address: o.delivery_address ?? '',
+    country: o.country,
+    channel: o.channel ? (CHANNELS[o.channel] ?? o.channel) : '',
+    items: o.items.map((it) => ({ name: it.name, quantity: it.quantity, details: it.details ?? '' })),
+    currency: o.currency,
+    selling: o.selling_price,
+    cost: o.cost,
+    revenue: o.revenue,
+    paid: o.amount_paid,
+    status: STATUS_LABELS[o.status] ?? o.status,
+    cancelled: o.status === 'cancelled',
+    note: [o.delivery_note, o.notes].filter(Boolean).join(' · '),
+  });
+
+  const exportPdf = async () => {
+    const list = exportMode === 'month' ? orders.filter((o) => (o.delivery_date ?? '').slice(0, 7) === exportMonth) : orders;
+    if (list.length === 0) {
+      window.alert(`There are no orders delivered in ${monthName(exportMonth)}.`);
+      return;
+    }
+    setExporting(true);
+    try {
+      const title = exportMode === 'month' ? `So Chic Gifts · Orders · ${monthName(exportMonth)}` : 'So Chic Gifts · All orders';
+      const blob = await renderOrdersExportPdf(list.map(toExportOrder), title, exportMode === 'all');
+      downloadBlob(blob, exportMode === 'month' ? `SCG-Orders-${exportMonth}.pdf` : `SCG-All-Orders-${todayLocal()}.pdf`);
+      setShowExport(false);
+    } catch {
+      window.alert('Could not make the PDF. Please try again.');
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -714,6 +764,7 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
           <button className="add-item-btn" onClick={printUpcoming} disabled={printing || loading}>
             {printing ? 'Preparing…' : 'Print upcoming orders'}
           </button>
+          <button className="add-item-btn" onClick={() => setShowExport(true)} disabled={loading}>Export</button>
           <button className="add-item-btn" onClick={openFood}>Food order</button>
           <button className="new-order-btn" onClick={openNew}>New Order</button>
         </div>
@@ -763,6 +814,34 @@ export default function Orders({ intent = null, onIntentHandled }: OrdersProps) 
                 </p>
               )}
             </>
+          )}
+
+          {showExport && (
+            <div className="modal-backdrop">
+              <div className="modal-card" style={{ maxWidth: 440 }}>
+                <div className="modal-header">
+                  <h2 className="panel-label">Export orders to PDF</h2>
+                  <button className="item-remove" onClick={() => setShowExport(false)} aria-label="Close">×</button>
+                </div>
+                <div className="view-toggle" style={{ marginBottom: 14 }}>
+                  <button className={`view-toggle-btn ${exportMode === 'month' ? 'is-active' : ''}`} onClick={() => setExportMode('month')}>Monthly</button>
+                  <button className={`view-toggle-btn ${exportMode === 'all' ? 'is-active' : ''}`} onClick={() => setExportMode('all')}>All orders</button>
+                </div>
+                {exportMode === 'month' ? (
+                  <div className="order-field">
+                    <label>Month (by delivery date)</label>
+                    <select className="item-input" value={exportMonth} onChange={(e) => setExportMonth(e.target.value)}>
+                      {exportMonths.map((ym) => (<option key={ym} value={ym}>{monthName(ym)}</option>))}
+                    </select>
+                  </div>
+                ) : (
+                  <p className="stat-sub">Every order, a block per delivery month, with a total for each month and a grand total.</p>
+                )}
+                <div className="order-form-actions">
+                  <button className="save-btn" onClick={exportPdf} disabled={exporting}>{exporting ? 'Preparing…' : 'Download PDF'}</button>
+                </div>
+              </div>
+            </div>
           )}
 
           {showForm && (
